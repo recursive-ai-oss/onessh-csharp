@@ -1,6 +1,7 @@
 #!/bin/sh
 # Installs a .NET 10 SDK with mobile workloads into a folder of its own (default ~/onessh/dotnet-mobile); nothing else changes.
-# For iOS the workload is picked to match the installed Xcode, since each workload release works with one Xcode version.
+# For iOS it takes the newest workload for the iOS SDK of the selected Xcode. Workloads are numbered after that SDK, not after Xcode:
+# Xcode 26.6 has the iOS 26.5 SDK. Where two Xcodes share an SDK, the newest workload may need the newer one.
 #
 #   tests/Mobile/install-dotnet.sh android|ios [DIRECTORY]
 set -eu
@@ -15,12 +16,10 @@ if [ ! -x "$target/dotnet" ]; then
 fi
 export DOTNET_ROOT="$target"
 if [ "$workload" = ios ]; then
-    xcode=$(xcodebuild -version | awk 'NR == 1 { print $2 }')
-    case $xcode in *.*) ;; *) xcode=$xcode.0 ;; esac
-    xcode=$(echo "$xcode" | cut -d. -f1,2)
+    sdk=$(xcrun --sdk iphonesimulator --show-sdk-version | cut -d. -f1,2)
     manifest=$(curl -fsSL https://api.nuget.org/v3-flatcontainer/microsoft.net.sdk.ios.manifest-10.0.100/index.json \
-        | tr -d ' \n\r' | tr ',[]' '\n\n\n' | tr -d '"' | grep "^$(echo "$xcode" | sed 's/\./\\./')\.[0-9]*$" | tail -1)
-    [ -n "$manifest" ] || { echo "no .NET 10 iOS workload for Xcode $xcode"; exit 1; }
+        | tr -d ' \n\r' | tr ',[]' '\n\n\n' | tr -d '"' | grep "^$(echo "$sdk" | sed 's/\./\\./')\.[0-9]*$" | tail -1)
+    [ -n "$manifest" ] || { echo "no .NET 10 iOS workload for the iOS $sdk SDK"; exit 1; }
     echo "{ \"microsoft.net.sdk.ios\": \"$manifest/10.0.100\" }" >"$target/rollback.json"
     # A global.json in this folder's parents would pick another SDK, so this runs from the folder itself.
     (cd "$target" && ./dotnet workload install ios --from-rollback-file "$target/rollback.json" --skip-sign-check)

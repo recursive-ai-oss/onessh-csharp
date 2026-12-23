@@ -47,8 +47,8 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 45
     env:
-      # Each .NET for iOS workload works with one Xcode version, and the newest on the image may have none yet.
-      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+      # The newest .NET workload for the iOS 26.5 SDK needs Xcode 26.6, which has that SDK.
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       IOS_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-5
       IOS_DEVICE_TYPE: com.apple.CoreSimulator.SimDeviceType.iPhone-17
     steps:
