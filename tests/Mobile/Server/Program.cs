@@ -78,6 +78,9 @@ SshAlgorithmPreferences algorithms = SshAlgorithms.Available(legacy with
     Compression = ["none", "zlib@openssh.com", "zlib"],
 });
 
+// ssh-keygen makes no DSA keys any more, so there is none to serve: the app lists ssh-dss as not tried.
+algorithms = algorithms with { HostKey = algorithms.HostKey.Remove("ssh-dss") };
+
 var keys = hostKeys.Values.Select(k => SshHostKey.FromFile(k)).ToArray();
 await using SshServerListener server = await SshServer.ListenAsync(new IPEndPoint(IPAddress.Loopback, 0), new SshServerSettings
 {
