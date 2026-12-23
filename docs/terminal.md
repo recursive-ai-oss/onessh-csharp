@@ -21,7 +21,7 @@ multithreaded. With `posix_spawn` all the child-side work is done by the C libra
 
 On Windows the process is created suspended, put in a job object that ends with its handle, and resumed. With a terminal it is on a
 pseudoconsole (ConPTY); without one, on three pipes, which are the only handles it inherits. The shell is `%ComSpec%`; a command
-runs as `cmd.exe /d /s /c "command"` and must be UTF-8.
+runs as `cmd.exe /d /s /c "command"` and must be UTF-8. A pseudoconsole is at most 2048 by 2048.
 
 ## Environment and directory
 

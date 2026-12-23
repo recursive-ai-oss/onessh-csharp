@@ -142,6 +142,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A channel the peer closed keeps its place in `MaxChannels` until its data is read or dropped.
 - Server: forwarded connections still draining count against the channel limit.
 - Events waiting to be read hold a bounded amount of the peer's data; debug text and signal names are cut.
+- Server: a client's terminal is at most 2048 columns by 2048 rows.
 - `onessh serve` refuses an `authorized_keys` file or folder that another user owns or can write to.
 - Client: on iOS the one-line calls no longer read `/etc/ssh`, which in a simulator was the Mac's own.
 - `KnownHostsCommand`'s `%H` refuses the names a command may not be given.

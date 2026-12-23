@@ -304,7 +304,7 @@ internal sealed unsafe partial class WindowsProcess : ISshProcess
     }
 
     private static Win32.Coordinates Coordinates(SshTerminalSize size) =>
-        new() { X = (short)Math.Min(size.Columns, (uint)short.MaxValue), Y = (short)Math.Min(size.Rows, (uint)short.MaxValue) };
+        new() { X = (short)Math.Min(size.Columns, SshTerminalSize.MaxSide), Y = (short)Math.Min(size.Rows, SshTerminalSize.MaxSide) };
 
     private static nint CreateKillingJob()
     {

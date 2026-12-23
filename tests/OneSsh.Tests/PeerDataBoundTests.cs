@@ -82,4 +82,20 @@ public class PeerDataBoundTests
         ChannelRequest read = ChannelRequestMessage.Read(writer.ToArray()).Request;
         Assert.Equal(64, (read is SignalRequest signal ? signal.Signal : ((ExitSignalRequest)read).Signal).Length);
     }
+
+    [Fact]
+    public void ATerminalIsNoLargerThanAScreenCouldShow()
+    {
+        var session = new ServerSession(Settings, new SshSessionPolicy { AllowPty = true });
+        session.Handle(new PtyRequest("xterm", uint.MaxValue, 32767, 0, 0, default), null);
+        Assert.Equal((2048u, 2048u), (session.Terminal!.Columns, session.Terminal.Rows));
+        session.Handle(new WindowChangeRequest(100, uint.MaxValue, 0, 0), null);
+        Assert.Equal((100u, 2048u), (session.Terminal.Columns, session.Terminal.Rows));
+    }
+
+    private static SshServerSettings Settings { get; } = new()
+    {
+        HostKeys = [],
+        Authenticator = SshAuthenticators.AuthorizedKeys((_, _) => ValueTask.FromResult<string?>(null)),
+    };
 }

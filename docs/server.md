@@ -190,6 +190,8 @@ forced command `SSH_ORIGINAL_COMMAND`, and with X11 forwarding `DISPLAY` and `XA
 `SSH_` names above or `SSH_TTY` (which is not set). The connection's addresses are known only to a listening server, not over
 `SshServer.ServeAsync`.
 
+A client's terminal is at most 2048 columns by 2048 rows, whatever it asks for when the terminal is requested or resized.
+
 Accepting a variable such as `LD_PRELOAD`, `BASH_ENV` or `ENV` lets the client run code of its own, also under a forced command:
 name the variables a principal needs rather than `*`.
 

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Net;
 using RecursiveAI.OneSsh.Messages;
 using RecursiveAI.OneSsh.Scp;
+using RecursiveAI.OneSsh.Terminal;
 using RecursiveAI.OneSsh.Terminal.Unix;
 
 namespace RecursiveAI.OneSsh.Server;
@@ -59,7 +60,7 @@ internal sealed class ServerSession(SshServerSettings settings, SshSessionPolicy
                     return new(false);
                 }
 
-                Terminal = pty;
+                Terminal = pty with { Columns = Side(pty.Columns), Rows = Side(pty.Rows) };
                 return new(true);
             case WindowChangeRequest size:
                 if (Terminal is null)
@@ -67,6 +68,7 @@ internal sealed class ServerSession(SshServerSettings settings, SshSessionPolicy
                     return new(false);
                 }
 
+                size = size with { Columns = Side(size.Columns), Rows = Side(size.Rows) };
                 Terminal = Terminal with { Columns = size.Columns, Rows = size.Rows, WidthPixels = size.WidthPixels, HeightPixels = size.HeightPixels };
                 Notify(context => context.OnWindowChanged(size));
                 return new(true);
@@ -80,6 +82,8 @@ internal sealed class ServerSession(SshServerSettings settings, SshSessionPolicy
                 return IsStart(request) ? Start(request, replaced) : new(false);
         }
     }
+
+    private static uint Side(uint characters) => Math.Min(characters, SshTerminalSize.MaxSide);
 
     private const string AgentVariable = "SSH_AUTH_SOCK";
 

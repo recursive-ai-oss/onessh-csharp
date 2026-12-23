@@ -8,7 +8,11 @@ namespace RecursiveAI.OneSsh.Terminal;
 /// <param name="Rows">Height in rows.</param>
 /// <param name="WidthPixels">Width in pixels, or zero when unknown.</param>
 /// <param name="HeightPixels">Height in pixels, or zero when unknown.</param>
-public readonly record struct SshTerminalSize(uint Columns, uint Rows, uint WidthPixels = 0, uint HeightPixels = 0);
+public readonly record struct SshTerminalSize(uint Columns, uint Rows, uint WidthPixels = 0, uint HeightPixels = 0)
+{
+    // More than any screen shows. A console may keep a buffer of the whole area, so a client is not left to choose it freely.
+    internal const uint MaxSide = 2048;
+}
 
 /// <summary>What to start.</summary>
 public sealed record SshProcessRequest
