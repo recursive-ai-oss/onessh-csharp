@@ -79,7 +79,8 @@ forwarding.
 - **Start here:** [client](docs/client.md), [server](docs/server.md), [samples](samples),
   [moving from SSH.NET](docs/migrating-from-ssh-net.md)
 - **Look up:** [ssh_config](docs/ssh-config.md), [host keys](docs/known-hosts.md), [logging in](docs/authentication.md),
-  [algorithms and old devices](docs/algorithms.md), [forwarding](docs/forwarding.md), [scp](docs/scp.md),
+  [certificates and revocation](docs/certificates.md), [algorithms and old devices](docs/algorithms.md),
+  [forwarding](docs/forwarding.md), [scp](docs/scp.md),
   [terminals](docs/terminal.md), [hosting](docs/hosting.md)
 - **Underneath:** [the protocol core](docs/core.md), to drive SSH over a transport of your own, [transport](docs/transport.md),
   [connection](docs/connection.md)
