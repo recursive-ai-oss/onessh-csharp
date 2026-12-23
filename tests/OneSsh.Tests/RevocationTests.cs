@@ -79,27 +79,43 @@ public sealed class RevocationTests : IDisposable
     }
 
     [Fact]
-    public void AFileIsReadAgainOnlyWhenItChanges()
+    public void AReplacementWithTheSameLengthAndTimeIsSeen()
     {
+        DateTime written = DateTime.UtcNow.AddHours(-1);
         string path = Write(Line(_other) + "\n");
-
-        // Older than the time in which a file is not yet believed to have settled.
-        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddHours(-1));
+        File.SetLastWriteTimeUtc(path, written);
         var file = new RevocationFile(path);
-        for (int i = 0; i < 3; i++)
-        {
-            Assert.Null(file.Load().Find(Public(_user), null));
-        }
+        Assert.Null(file.Load().Find(Public(_user), null));
 
-        Assert.Equal(1, file.Reads);
-
-        // Another file of the same length renamed over it, itself long written.
+        // As a copy that keeps times does it.
         File.WriteAllText(path + ".new", Line(_user) + "\n");
-        File.SetLastWriteTimeUtc(path + ".new", DateTime.UtcNow.AddMinutes(-30));
+        File.SetLastWriteTimeUtc(path + ".new", written);
         File.Move(path + ".new", path, overwrite: true);
 
         Assert.Equal(path + ":1", file.Load().Find(Public(_user), null));
-        Assert.Equal(2, file.Reads);
+    }
+
+    [Fact]
+    public void AListIsParsedOnceHoweverOftenItIsAsked()
+    {
+        string path = Write(Krl(krl => krl.RevokeKey(Public(_user))));
+        var file = new RevocationFile(path);
+        foreach (DateTime written in new[] { DateTime.UtcNow, DateTime.UtcNow.AddHours(1), DateTime.UtcNow.AddHours(-1) })
+        {
+            // Just written, or dated ahead: neither is a reason to parse the same bytes again.
+            File.SetLastWriteTimeUtc(path, written);
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.NotNull(file.Load().Find(Public(_user), null));
+            }
+        }
+
+        Assert.Equal(1, file.Parses);
+
+        Write("not a key\n");
+        Assert.Throws<RevocationFileException>(file.Load);
+        Assert.Throws<RevocationFileException>(file.Load);
+        Assert.Equal(2, file.Parses);
     }
 
     [Fact]

@@ -39,8 +39,9 @@ serial number or key ID is revoked.
 - While the file is missing, unreadable, over 32 MiB, has a line that is not a key or is a KRL that is not wholly understood,
   every such login is refused, listed or not, as `sshd` does (observed against OpenSSH 10.6). An empty file revokes nothing.
   `unreadable` is told why.
-- The file is opened for every attempt and read again only when its modification time or size has changed. Replace it by renaming
-  a new file over it: a list written in place can be read half written.
+- The file is read for every attempt and parsed only when its content has changed, so a change counts from the next attempt.
+- Replace it by renaming a new file over it. A list rewritten in place is, while it is written, empty or cut short; a list cut
+  at the end of a line or section is a valid shorter one, and what it lacks can log in.
 - Sessions already open are not ended.
 
 ## Key queries and the principal's own object

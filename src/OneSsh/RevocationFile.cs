@@ -1,28 +1,26 @@
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
-using Microsoft.Win32.SafeHandles;
 using RecursiveAI.OneCrypto.Wire.Ssh;
 
 namespace RecursiveAI.OneSsh;
 
 /// <summary>A file of revoked keys, as <c>RevokedKeys</c> (sshd_config(5)) and <c>RevokedHostKeys</c> (ssh_config(5)) take them:
-/// a key revocation list (PROTOCOL.krl) or public keys, one a line. It is opened for every look, and read again only when it has
-/// changed. A file that cannot be opened or is not wholly understood is an error, never an empty list.</summary>
+/// a key revocation list (PROTOCOL.krl) or public keys, one a line. It is read for every look, since no time or length tells
+/// that a file is the one seen before, and parsed only when its content has changed. A file that cannot be read or is not wholly
+/// understood is an error, never an empty list.</summary>
 internal sealed class RevocationFile(string path)
 {
     public const int MaxBytes = 32 * 1024 * 1024;
 
-    // A file changed this recently may change again within the same tick of the file system's clock, so it is read every time.
-    private static readonly TimeSpan Settling = TimeSpan.FromSeconds(3);
-
     private readonly Lock _gate = new();
-    private Loaded? _loaded;
+    private Parsed? _parsed;
 
     public string Path { get; } = path;
 
-    /// <summary>How often the content has been read.</summary>
-    internal int Reads { get; private set; }
+    /// <summary>How often a content has been parsed.</summary>
+    internal int Parses { get; private set; }
 
     /// <summary>The list as the file is now.</summary>
     /// <exception cref="RevocationFileException">The file cannot be read or is not wholly understood.</exception>
@@ -30,28 +28,44 @@ internal sealed class RevocationFile(string path)
     {
         try
         {
-            using SafeFileHandle handle = File.OpenHandle(Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            Stamp? stamp = StampOf(handle);
-            lock (_gate)
+            using var stream = new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 1);
+
+            // The usual case, a list seen before, costs a pass over the file and nothing that grows with it or waits on others.
+            if (stream.CanSeek && Volatile.Read(ref _parsed) is { } seen)
             {
-                if (_loaded is { } last && last.Stamp == stamp && stamp is { } now && DateTime.UtcNow - now.Written > Settling)
+                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                Read(stream, chunk => hash.AppendData(chunk.Span));
+                if (seen.Digest.AsSpan().SequenceEqual(hash.GetHashAndReset()))
                 {
-                    return last.List ?? throw last.Error!;
+                    return seen.Result();
                 }
 
-                _loaded = null;
-                Reads++;
-                try
+                stream.Position = 0;
+            }
+
+            var content = new MemoryStream();
+            Read(stream, chunk => content.Write(chunk.Span));
+            ReadOnlySpan<byte> bytes = content.GetBuffer().AsSpan(0, (int)content.Length);
+            byte[] digest = SHA256.HashData(bytes);
+            lock (_gate)
+            {
+                // Kept under the digest of the very bytes parsed, whatever the file holds by now.
+                if (_parsed is not { } last || !last.Digest.AsSpan().SequenceEqual(digest))
                 {
-                    RevocationList list = Read(handle);
-                    _loaded = new(stamp, list, null);
-                    return list;
+                    Parses++;
+                    try
+                    {
+                        last = new(digest, RevocationList.Parse(Path, bytes), null);
+                    }
+                    catch (RevocationFileException e)
+                    {
+                        last = new(digest, null, e);
+                    }
+
+                    Volatile.Write(ref _parsed, last);
                 }
-                catch (RevocationFileException e)
-                {
-                    _loaded = new(stamp, null, e);
-                    throw;
-                }
+
+                return last.Result();
             }
         }
         catch (Exception e) when (e is (IOException and not RevocationFileException) or UnauthorizedAccessException or ArgumentException
@@ -61,41 +75,26 @@ internal sealed class RevocationFile(string path)
         }
     }
 
-    // Null for what has no length or times to compare, such as a pipe: that is read every time.
-    private static Stamp? StampOf(SafeFileHandle handle)
+    private static void Read(FileStream stream, Action<ReadOnlyMemory<byte>> take)
     {
-        try
-        {
-            return new(File.GetLastWriteTimeUtc(handle), File.GetCreationTimeUtc(handle), RandomAccess.GetLength(handle));
-        }
-        catch (Exception e) when (e is IOException or NotSupportedException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
-
-    private RevocationList Read(SafeFileHandle handle)
-    {
-        // The stream owns a handle of its own kind; the caller still disposes this one.
-        using var stream = new FileStream(handle, FileAccess.Read, bufferSize: 1);
-        var content = new MemoryStream();
         byte[] buffer = new byte[64 * 1024];
+        long total = 0;
         int read;
         while ((read = stream.Read(buffer)) > 0)
         {
-            content.Write(buffer, 0, read);
-            if (content.Length > MaxBytes)
+            if ((total += read) > MaxBytes)
             {
                 throw new RevocationFileException("it is over 32 MiB", 0);
             }
-        }
 
-        return RevocationList.Parse(Path, content.GetBuffer().AsSpan(0, (int)content.Length));
+            take(buffer.AsMemory(0, read));
+        }
     }
 
-    private readonly record struct Stamp(DateTime Written, DateTime Created, long Length);
-
-    private sealed record Loaded(Stamp? Stamp, RevocationList? List, RevocationFileException? Error);
+    private sealed record Parsed(byte[] Digest, RevocationList? List, RevocationFileException? Error)
+    {
+        public RevocationList Result() => List ?? throw Error!;
+    }
 }
 
 /// <summary>Why a file of revoked keys cannot be used.</summary>

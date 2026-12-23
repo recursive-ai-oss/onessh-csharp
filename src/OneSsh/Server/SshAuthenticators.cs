@@ -141,8 +141,8 @@ public static class SshAuthenticators
     /// them; other methods pass through untouched. The file is a key revocation list (KRL) or public keys, one a line. A
     /// certificate is refused when its key, its authority's key, its serial number or its key ID is revoked.</summary>
     /// <remarks>While the file is missing, cannot be read, is over 32 MiB or is not wholly understood, every such login is
-    /// refused. It is opened for every attempt and read again only when it has changed; replace it by renaming a new file over
-    /// it, so that no attempt sees half a list. Sessions already open are not ended.</remarks>
+    /// refused. It is read for every attempt and parsed only when its content has changed. Replace it by renaming a new file
+    /// over it: a list rewritten in place is, while it is written, empty or cut short, and what it lacks can log in. Sessions already open are not ended.</remarks>
     /// <param name="path">The file, used as written.</param>
     /// <param name="authenticator">Who decides about keys that are not revoked.</param>
     /// <param name="unreadable">Told why the file cannot be used: once when this is called, if it already cannot, and then each
