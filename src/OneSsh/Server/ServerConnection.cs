@@ -808,6 +808,13 @@ internal sealed partial class ServerConnection : ISshEventHandler
         }
 
         await CancelAsync(session).ConfigureAwait(false);
+
+        // With no program there is no reader: what the client sent ahead of one is dropped.
+        if (!session.State.IsStarted)
+        {
+            session.Streams.Channel.Close();
+        }
+
         if (drained)
         {
             Disconnect();

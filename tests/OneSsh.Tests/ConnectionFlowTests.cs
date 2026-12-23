@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using RecursiveAI.OneSsh.Messages;
 using RecursiveAI.OneSsh.Protocol;
 using RecursiveAI.OneSsh.Server;
@@ -149,7 +150,7 @@ public sealed class ConnectionFlowTests
     }
 
     [Fact]
-    public void BuffersAreReusedOnlyAfterTheirBytesAreConsumed()
+    public void AnEventHandedBackCarriesTheNextData()
     {
         ConnectionTestHost server = Server();
         uint s = server.PeerOpens(new SessionOpenData());
@@ -158,12 +159,28 @@ public sealed class ConnectionFlowTests
         var first = server.Next<ChannelDataReceived>();
         var second = server.Next<ChannelDataReceived>();
         Assert.NotSame(first, second);
-        server.Layer.ConsumeData(s, 99);
-        server.PeerData(s, 100);
-        Assert.NotSame(first, server.Next<ChannelDataReceived>());
-        server.Layer.ConsumeData(s, 1);
+        server.Layer.Recycle(first);
         server.PeerData(s, 100);
         Assert.Same(first, server.Next<ChannelDataReceived>());
+    }
+
+    [Fact]
+    public void UnreadBytesKeepNoEventAlive()
+    {
+        ConnectionTestHost server = Server(SshLimits.Default);
+        uint s = server.PeerOpens(new SessionOpenData());
+        server.CountOnly = true;
+        WeakReference handedOver = OneByte(server, s);
+        GC.Collect();
+        Assert.False(handedOver.IsAlive);
+        Assert.InRange(server.Layer.ChargedBytes, 1, server.Limits.MaxBufferedBytes);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference OneByte(ConnectionTestHost server, uint channel)
+        {
+            server.PeerData(channel, 1);
+            return new WeakReference(server.Next<ChannelDataReceived>());
+        }
     }
 
     [Fact]
@@ -179,8 +196,9 @@ public sealed class ConnectionFlowTests
         void Round()
         {
             server.Layer.Receive(payload);
-            server.Events.Dequeue();
+            var received = (ChannelDataReceived)server.Events.Dequeue();
             server.Layer.ConsumeData(s, 32768);
+            server.Layer.Recycle(received);
             server.Layer.SendData(s, buffer, null);
         }
 
@@ -234,13 +252,25 @@ public sealed class ConnectionFlowTests
         Assert.Equal(16, server.Layer.ChannelCount);
         Assert.InRange(server.Layer.ChargedBytes, 1, bound);
 
-        // Then opens, floods and closes over and over, with an application that never discards what it did not read.
+        // Channels the peer closes keep their places while their bytes are unread.
         for (uint id = 0; id < 16; id++)
         {
             server.Receive(new ChannelCloseMessage(id));
         }
 
         server.Events.Clear();
+        server.Sent.Clear();
+        server.Receive(new ChannelOpenMessage(99, 1000, 1000, new SessionOpenData()));
+        Assert.Equal(SshChannelOpenFailureReason.ResourceShortage, ChannelOpenFailureMessage.Read(Assert.Single(server.Sent)).Reason);
+        for (uint id = 0; id < 16; id++)
+        {
+            server.Layer.CloseChannel(id);
+        }
+
+        Assert.Equal(0, server.Layer.ChargedBytes);
+        server.Events.Clear();
+
+        // Then opens, floods and closes over and over, with an application that drops what it did not read.
         for (uint peer = 0; peer < 2000; peer++)
         {
             server.Sent.Clear();
@@ -250,6 +280,7 @@ public sealed class ConnectionFlowTests
             server.Layer.AcceptChannel(id);
             server.PeerData(id, limits.ChannelMaxPacketSize);
             server.Receive(new ChannelCloseMessage(id));
+            server.Layer.CloseChannel(id);
             server.Events.Clear();
             Assert.InRange(server.Layer.ChargedBytes, 0, bound);
         }

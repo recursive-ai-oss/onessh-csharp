@@ -10,8 +10,10 @@ namespace RecursiveAI.OneSsh.Runtime;
 /// </summary>
 internal sealed class InboundQueue(DriverChannel channel, int? limit)
 {
-    // Small arrivals are packed into shared segments, so a peer sending one byte at a time costs no more memory than the bytes.
-    private const int SegmentSize = 32 * 1024;
+    // Arrivals are packed into shared segments, each about as large as what is already held, so that what is held costs memory in
+    // proportion to its bytes whether they come one at a time or a packet at a time.
+    private const int SmallestSegment = 256;
+    private const int LargestSegment = 32 * 1024;
 
     private readonly Queue<byte[]> _segments = new();
     private byte[]? _tail;
@@ -50,14 +52,15 @@ internal sealed class InboundQueue(DriverChannel channel, int? limit)
 
         while (!data.IsEmpty)
         {
-            if (_tail is null || _filled == SegmentSize)
+            if (_tail is null || _filled == _tail.Length)
             {
-                _tail = ArrayPool<byte>.Shared.Rent(SegmentSize);
+                int size = (int)Math.Clamp(Math.Max(data.Length, _buffered), SmallestSegment, LargestSegment);
+                _tail = ArrayPool<byte>.Shared.Rent(size);
                 _filled = 0;
                 _segments.Enqueue(_tail);
             }
 
-            int count = Math.Min(data.Length, SegmentSize - _filled);
+            int count = Math.Min(data.Length, _tail.Length - _filled);
             data[..count].CopyTo(_tail.AsSpan(_filled));
             _filled += count;
             _buffered += count;
@@ -152,7 +155,8 @@ internal sealed class InboundQueue(DriverChannel channel, int? limit)
         while (!destination.IsEmpty && _buffered > 0)
         {
             byte[] segment = _segments.Peek();
-            int end = ReferenceEquals(segment, _tail) ? _filled : SegmentSize;
+            // A segment is filled to its end before the next is started.
+            int end = ReferenceEquals(segment, _tail) ? _filled : segment.Length;
             int count = Math.Min(destination.Length, end - _head);
             segment.AsSpan(_head, count).CopyTo(destination);
             destination = destination[count..];

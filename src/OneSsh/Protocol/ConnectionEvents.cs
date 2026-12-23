@@ -61,8 +61,9 @@ public sealed class ChannelReplyReceived(uint channel, bool success) : SshEvent
     public bool Success { get; } = success;
 }
 
-/// <summary>Data arrived. Instances are reused once their bytes are consumed, so steady transfer allocates nothing per packet. Call
-/// <see cref="SshEngine.ConsumeData"/> once the bytes are handled; until then they count against the channel window.</summary>
+/// <summary>Data arrived. The event and its bytes are reused from the next read on, so steady transfer allocates nothing per packet:
+/// copy what is needed first. Call <see cref="SshEngine.ConsumeData"/> once the bytes are handled; until then they count against the
+/// channel window.</summary>
 public sealed class ChannelDataReceived : SshEvent
 {
     /// <summary>The local channel number.</summary>

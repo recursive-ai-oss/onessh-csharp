@@ -137,6 +137,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The streams of a disposed `SshConsole` throw `ObjectDisposedException`.
 - Server: only LF ends a line of `authorized_keys`, and only space and tab separate its fields.
 - Server: forwarding rules match an address, however it is spelled, only by address rules or `*`; name rules match names.
+- Memory held for unread channel data is in proportion to its bytes, for any packet size.
+- A channel the peer closed keeps its place in `MaxChannels` until its data is read or dropped.
 - Client: on iOS the one-line calls no longer read `/etc/ssh`, which in a simulator was the Mac's own.
 - `KnownHostsCommand`'s `%H` refuses the names a command may not be given.
 - Windows: host and user names that could turn into quotes in a command, or leave a directory in a file path, are refused;

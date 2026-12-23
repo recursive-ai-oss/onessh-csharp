@@ -1,3 +1,4 @@
+using System.Linq;
 using RecursiveAI.OneSsh.Messages;
 using RecursiveAI.OneSsh.Protocol.Authentication;
 using RecursiveAI.OneSsh.Protocol.Connection;
@@ -44,6 +45,9 @@ public enum SshEnginePhase
 public sealed partial class SshEngine : ITransportHost, IDisposable
 {
     private readonly Queue<SshEvent> _events = new();
+
+    // The data event last handed out, whose buffer is free again at the next read.
+    private ChannelDataReceived? _lent;
     private readonly TransportLayer _transport;
     private readonly AuthenticationLayer _authentication;
     private readonly ConnectionLayer _connection;
@@ -135,7 +139,22 @@ public sealed partial class SshEngine : ITransportHost, IDisposable
     public void ConsumeOutput(int count) => _transport.ConsumeOutput(count);
 
     /// <summary>Takes the next event.</summary>
-    public bool TryReadEvent([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SshEvent? sshEvent) => _events.TryDequeue(out sshEvent);
+    public bool TryReadEvent([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SshEvent? sshEvent)
+    {
+        if (_lent is { } done)
+        {
+            _lent = null;
+            _connection.Recycle(done);
+        }
+
+        if (!_events.TryDequeue(out sshEvent))
+        {
+            return false;
+        }
+
+        _lent = sshEvent as ChannelDataReceived;
+        return true;
+    }
 
     /// <summary>Zeroes keys and buffers.</summary>
     public void Dispose()
@@ -144,7 +163,16 @@ public sealed partial class SshEngine : ITransportHost, IDisposable
         _transport.Dispose();
         _authentication.Dispose();
         _connection.Dispose();
+        foreach (SshEvent unread in _lent is null ? _events : _events.Append(_lent))
+        {
+            if (unread is ChannelDataReceived data)
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(data.Buffer);
+            }
+        }
+
         _events.Clear();
+        _lent = null;
     }
 
     internal bool HoldsKeyMaterial => _transport.HoldsKeyMaterial;

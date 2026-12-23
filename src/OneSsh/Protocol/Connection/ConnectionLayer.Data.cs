@@ -1,5 +1,5 @@
-using System.Linq;
 using System.Buffers.Binary;
+using System.Numerics;
 using System.Security.Cryptography;
 using RecursiveAI.OneSsh.Messages;
 
@@ -10,10 +10,12 @@ namespace RecursiveAI.OneSsh.Protocol.Connection;
 // Memory: every byte the peer is allowed to send, or has sent and the application has not consumed, is charged against
 // SshLimits.MaxBufferedBytes. A channel starts with a share of that and grows towards SshLimits.ChannelWindowSize as it is used.
 // No channel is granted less than one maximum packet, so none is ever stuck; the bound is therefore MaxBufferedBytes plus
-// MaxChannels packets.
+// MaxChannels packets. The layer itself keeps nothing for data it has handed over but the count: an event is done with at the
+// next read, and one object per unconsumed packet would cost many times the bytes of a small one.
 internal sealed partial class ConnectionLayer
 {
     private const int PooledEvents = 64;
+    private const int SmallestReusedBuffer = 256;
 
     /// <summary>For tests: the bytes charged against the buffer limit.</summary>
     internal long ChargedBytes => _charged;
@@ -24,7 +26,11 @@ internal sealed partial class ConnectionLayer
     private readonly Stack<ChannelDataReceived> _spare = new();
 
     /// <summary>Unconsumed bytes of channels the peer closed, still charged until the application consumes them or closes.</summary>
-    private readonly Dictionary<uint, long> _retained = [];
+    private readonly Dictionary<uint, (long Bytes, bool FromPeer)> _retained = [];
+
+    // How many of them the peer opened. Each takes the place of a channel until its bytes are gone, so that opening, filling and
+    // closing channels nobody reads stays within the limits.
+    private int _retainedFromPeer;
 
     private long _charged;
     private byte[]? _scratch;
@@ -99,17 +105,16 @@ internal sealed partial class ConnectionLayer
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         if (Find(id) is not { } channel)
         {
-            if (_retained.TryGetValue(id, out long left))
+            if (_retained.TryGetValue(id, out (long Bytes, bool FromPeer) left))
             {
-                long taken = Math.Min(left, count);
-                _charged -= taken;
-                if (left == taken)
+                if (left.Bytes <= count)
                 {
-                    _retained.Remove(id);
+                    ReleaseRetained(id);
                 }
                 else
                 {
-                    _retained[id] = left - taken;
+                    _charged -= count;
+                    _retained[id] = (left.Bytes - count, left.FromPeer);
                 }
             }
 
@@ -129,19 +134,6 @@ internal sealed partial class ConnectionLayer
         channel.Unconsumed -= count;
         _charged -= count;
 
-        // Events whose bytes are all consumed have been read, so they can carry the next data.
-        long consumed = (long)channel.HeadConsumed + count;
-        while (channel.Delivered.TryPeek(out ChannelDataReceived? oldest) && oldest.Data.Length <= consumed)
-        {
-            consumed -= oldest.Data.Length;
-            channel.Delivered.Dequeue();
-            if (_spare.Count < PooledEvents)
-            {
-                _spare.Push(oldest);
-            }
-        }
-
-        channel.HeadConsumed = (int)consumed;
         Replenish(channel);
     }
 
@@ -242,14 +234,19 @@ internal sealed partial class ConnectionLayer
         if (received.Buffer.Length < data.Length)
         {
             CryptographicOperations.ZeroMemory(received.Buffer);
-            received.Buffer = new byte[data.Length];
+            // An event that has carried data before is one of the few kept for reuse, so its new buffer is rounded up to serve
+            // the slightly larger packets that follow. A first buffer is exact: a peer chooses how many events are waiting to be
+            // read, and each must cost no more than it carries.
+            int size = received.Buffer.Length == 0
+                ? data.Length
+                : (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(data.Length, SmallestReusedBuffer));
+            received.Buffer = new byte[size];
         }
 
         data.CopyTo(received.Buffer);
         received.Channel = id;
         received.ExtendedDataType = type;
         received.Data = received.Buffer.AsMemory(0, data.Length);
-        channel.Delivered.Enqueue(received);
         Host.Raise(received);
     }
 
@@ -290,34 +287,35 @@ internal sealed partial class ConnectionLayer
                 return;
             }
 
-            if (_retained.Count >= Limits.MaxChannels)
-            {
-                uint oldest = _retained.Keys.Min();
-                ReleaseRetained(oldest);
-            }
+            _retained.Add(channel.Id, (channel.Unconsumed, channel.FromPeer));
+            _retainedFromPeer += channel.FromPeer ? 1 : 0;
+        }
+    }
 
-            _retained.Add(channel.Id, channel.Unconsumed);
+    /// <summary>The application has read the event and moved on; it can carry the next data.</summary>
+    public void Recycle(ChannelDataReceived received)
+    {
+        if (_spare.Count < PooledEvents)
+        {
+            _spare.Push(received);
+        }
+        else
+        {
+            CryptographicOperations.ZeroMemory(received.Buffer);
         }
     }
 
     private void ReleaseRetained(uint id)
     {
-        if (_retained.Remove(id, out long bytes))
+        if (_retained.Remove(id, out (long Bytes, bool FromPeer) left))
         {
-            _charged -= bytes;
+            _charged -= left.Bytes;
+            _retainedFromPeer -= left.FromPeer ? 1 : 0;
         }
     }
 
     private void DisposeData()
     {
-        foreach (Channel channel in _channels.Values)
-        {
-            foreach (ChannelDataReceived received in channel.Delivered)
-            {
-                CryptographicOperations.ZeroMemory(received.Buffer);
-            }
-        }
-
         foreach (ChannelDataReceived received in _spare)
         {
             CryptographicOperations.ZeroMemory(received.Buffer);

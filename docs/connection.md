@@ -22,7 +22,10 @@ where those documents leave a choice.
   each window adjust up to `ChannelWindowSize`.
 - Windows granted plus bytes not yet consumed stay within `MaxBufferedBytes`, except that no channel gets less than one maximum
   packet. The bound per connection is therefore `MaxBufferedBytes` plus `MaxChannels` packets.
-- Bytes of a channel the peer closed stay counted until the application consumes them or closes the channel.
+- Unread data costs memory in proportion to its bytes, whatever the size of the packets it came in: the engine keeps only the count
+  once an event has been read, and the streams pack the bytes.
+- Bytes of a channel the peer closed stay counted until the application consumes them or closes the channel. While they do, a
+  channel the peer opened keeps its place in `MaxChannels`.
 - Standard output and standard error share the window; the application chooses when each byte is credited. Extended data of any
   other type is discarded and credited.
 - `SendData` takes no more than the peer's window, and no more than keeps unwritten output within `MaxBufferedBytes`.

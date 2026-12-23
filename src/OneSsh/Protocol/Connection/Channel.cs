@@ -85,11 +85,8 @@ internal sealed class Channel(uint id, ChannelState state, ChannelOpenData data)
 
     public ChannelWindowAvailable? WindowEvent { get; set; }
 
-    /// <summary>Data events not yet wholly consumed, oldest first.</summary>
-    public Queue<ChannelDataReceived> Delivered { get; } = new();
-
-    /// <summary>Bytes of the oldest of them already consumed.</summary>
-    public int HeadConsumed { get; set; }
+    /// <summary>The peer asked for this channel.</summary>
+    public bool FromPeer { get; init; }
 
     public Queue<InboundRequest> Inbound { get; } = new();
 
