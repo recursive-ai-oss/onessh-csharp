@@ -205,7 +205,7 @@ public static class SshHostKeyVerifiers
             string? problem = HostCertificateCheck.Problem(context, certificate);
             return new(problem is null
                 ? new SshHostKeyDecision(SshHostKeyStatus.Trusted)
-                : new SshHostKeyDecision(SshHostKeyStatus.Mismatch, $"the host certificate was refused: {problem}"));
+                : new SshHostKeyDecision(SshHostKeyStatus.Mismatch) { CertificateProblem = problem });
         }
 
         public IReadOnlyList<string> PreferredAlgorithms(string host, int port) => HostKeyAlgorithmNames.Certificates;
@@ -505,6 +505,8 @@ public static class SshHostKeyVerifiers
             foreach (SshHostKeyDecision answer in answers)
             {
                 if (Rank(answer.Status) > Rank(best.Status)
+                    // Of two refusals, the one that must not be met by changing what is trusted.
+                    || (answer.Status == best.Status && answer.CertificateProblem is not null && best.CertificateProblem is null)
                     || (answer.Status == SshHostKeyStatus.Unknown && best.TrustedEntry is null))
                 {
                     best = answer;

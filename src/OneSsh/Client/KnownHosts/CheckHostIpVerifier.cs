@@ -36,8 +36,11 @@ internal sealed class CheckHostIpVerifier(
                 await read(context, cancellationToken).ConfigureAwait(false), context).Decision.Status;
             if (name is SshHostKeyStatus.Trusted or SshHostKeyStatus.Unknown)
             {
-                return new(SshHostKeyStatus.Mismatch,
-                    $"{address.Decision.TrustedEntry} (the key on file for the address {byAddress.Host} differs; CheckHostIP)");
+                return new SshHostKeyDecision(SshHostKeyStatus.Mismatch,
+                    $"{address.Decision.TrustedEntry} (the key on file for the address {byAddress.Host} differs; CheckHostIP)")
+                {
+                    CertificateProblem = address.Decision.CertificateProblem,
+                };
             }
         }
 

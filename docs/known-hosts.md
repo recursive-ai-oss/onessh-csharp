@@ -61,6 +61,9 @@ A host is **new** when no plain line names it and no authority on file covers it
 does not record the plain key of a host that should present a certificate (`ssh` with `accept-new` does). Inside `Combine` it
 records only a key that no other part vouches for. `AcceptNew` without a path needs a home directory.
 
+A revoked key and a refused host certificate are errors of their own (`Revoked`, `CertificateProblem`), and their text never
+suggests changing the line that refused them.
+
 A fingerprint does not say its key's type, and a server with several host keys shows only one. When a `Fingerprint` pin meets
 another key, the client connects again (over a new transport, before any login) once for each other key type, asking for that
 type alone. Each key shown is put to the verifier as before, so only the pinned key is ever accepted; if none is, the first

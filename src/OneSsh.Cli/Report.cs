@@ -68,10 +68,15 @@ internal static class Report
         return cause switch
         {
             // The library's text names its own calls; this one names what a command line can do.
+            SshHostKeyUnknownException { CertificateAuthorityEntry: { } authority } unknown =>
+                $"The host key of {unknown.Host}:{unknown.Port} is not known ({unknown.HostKey.TypeName} {unknown.HostKey.Fingerprint}). "
+                + $"A certificate authority is trusted for this host ({authority}), but the server sent no certificate. "
+                + "Check the fingerprint with the host's owner before adding the key to known_hosts.",
             SshHostKeyUnknownException unknown =>
                 $"The host key of {unknown.Host}:{unknown.Port} is not known ({unknown.HostKey.TypeName} {unknown.HostKey.Fingerprint}). "
                 + "After checking the fingerprint, run onessh from a terminal to be asked, or pass -o StrictHostKeyChecking=accept-new.",
-            SshHostKeyMismatchException =>
+            // A revoked key and a refused certificate are not met by editing what refused them.
+            SshHostKeyMismatchException { Revoked: false, CertificateProblem: null } =>
                 ex.Message + " If the change is expected, check the new key with the server's owner, then remove the old entry (ssh-keygen -R).",
             _ => ex.Message,
         };

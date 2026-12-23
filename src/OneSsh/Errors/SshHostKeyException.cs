@@ -64,11 +64,14 @@ public sealed class SshHostKeyMismatchException : SshHostKeyException
     /// <param name="hostKey">The key presented.</param>
     /// <param name="revoked">True when the key is marked revoked.</param>
     /// <param name="trustedEntry">Where the conflicting entry is (for example a file and line), or null.</param>
-    public SshHostKeyMismatchException(string host, int port, SshPublicKey hostKey, bool revoked, string? trustedEntry)
-        : base(host, port, hostKey, Describe(host, port, hostKey, revoked, trustedEntry))
+    /// <param name="certificateProblem">Why the host's certificate was refused, or null when a key was refused.</param>
+    public SshHostKeyMismatchException(
+        string host, int port, SshPublicKey hostKey, bool revoked, string? trustedEntry, string? certificateProblem = null)
+        : base(host, port, hostKey, Describe(host, port, hostKey, revoked, trustedEntry, certificateProblem))
     {
         Revoked = revoked;
         TrustedEntry = trustedEntry;
+        CertificateProblem = certificateProblem;
     }
 
     /// <summary>True when the key is marked revoked.</summary>
@@ -77,7 +80,11 @@ public sealed class SshHostKeyMismatchException : SshHostKeyException
     /// <summary>Where the conflicting entry is, or null.</summary>
     public string? TrustedEntry { get; }
 
-    private static string Describe(string host, int port, SshPublicKey hostKey, bool revoked, string? entry)
+    /// <summary>Why the host's certificate was refused, or null. <see cref="TrustedEntry"/> then names the certificate
+    /// authority, which is not what is wrong.</summary>
+    public string? CertificateProblem { get; }
+
+    private static string Describe(string host, int port, SshPublicKey hostKey, bool revoked, string? entry, string? certificateProblem)
     {
         ArgumentNullException.ThrowIfNull(hostKey);
         if (revoked)
@@ -85,6 +92,13 @@ public sealed class SshHostKeyMismatchException : SshHostKeyException
             string listed = entry is null ? string.Empty : $" Listed at: {entry}.";
             return $"The host key of {host}:{port} is revoked ({hostKey.TypeName} {hostKey.Fingerprint}). Someone may hold the private key: "
                 + $"do not connect until the host has a new one.{listed}";
+        }
+
+        if (certificateProblem is not null)
+        {
+            string authority = entry is null ? string.Empty : $" The authority trusted for the host: {entry}.";
+            return $"The host certificate of {host}:{port} was refused: {certificateProblem} ({hostKey.TypeName} {hostKey.Fingerprint}). "
+                + $"Someone may be intercepting the connection. Ask the host's owner for a valid certificate, and keep the authority's entry.{authority}";
         }
 
         string where = entry is null ? string.Empty : $" Conflicting entry: {entry}.";

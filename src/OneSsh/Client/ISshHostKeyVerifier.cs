@@ -24,6 +24,10 @@ public enum SshHostKeyStatus
 /// <param name="TrustedEntry">Where the conflicting or revoking entry is, for the error message.</param>
 public readonly record struct SshHostKeyDecision(SshHostKeyStatus Status, string? TrustedEntry = null)
 {
+    /// <summary>Why a presented host certificate was refused, or null. The error then says so and asks for a valid certificate,
+    /// instead of treating the host as having changed its key.</summary>
+    public string? CertificateProblem { get; init; }
+
     /// <summary>The error this verdict raises, or null when the key is trusted. Any other value than the known ones
     /// refuses.</summary>
     internal SshHostKeyException? ToException(SshHostKeyContext context) => Status switch
@@ -31,7 +35,7 @@ public readonly record struct SshHostKeyDecision(SshHostKeyStatus Status, string
         SshHostKeyStatus.Trusted => null,
         SshHostKeyStatus.Unknown => new SshHostKeyUnknownException(context.Host, context.Port, context.HostKey, TrustedEntry),
         _ => new SshHostKeyMismatchException(
-            context.Host, context.Port, context.HostKey, Status == SshHostKeyStatus.Revoked, TrustedEntry),
+            context.Host, context.Port, context.HostKey, Status == SshHostKeyStatus.Revoked, TrustedEntry, CertificateProblem),
     };
 }
 

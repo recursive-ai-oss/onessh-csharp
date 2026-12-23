@@ -62,7 +62,7 @@ internal static class KnownHostsEvaluator
                 : HostCertificateCheck.Problem(context, certificate);
             return problem is null
                 ? new(new(SshHostKeyStatus.Trusted), hasEntry)
-                : new(new(SshHostKeyStatus.Mismatch, $"{(signer ?? authorities[0]).Location} (the host certificate was refused: {problem})"), hasEntry);
+                : new(new(SshHostKeyStatus.Mismatch, (signer ?? authorities[0]).Location) { CertificateProblem = problem }, hasEntry);
         }
 
         if (own.Exists(e => e.HasKey(context.HostKey.Blob)))

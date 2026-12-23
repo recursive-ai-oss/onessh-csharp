@@ -40,7 +40,7 @@ public sealed class HostKeyVerifierTests
         SshHostKeyContext context = Context(Key, certificate: certificate);
         SshHostKeyDecision decision = SshHostKeyVerifiers.KnownHosts(path).Verify(context);
         Assert.Equal(SshHostKeyStatus.Mismatch, decision.Status);
-        Assert.Contains(reason, decision.TrustedEntry);
+        Assert.Contains(reason, decision.CertificateProblem);
         Assert.Contains(path + ":2", decision.TrustedEntry);
         Assert.Equal(SshHostKeyStatus.Mismatch, SshHostKeyVerifiers.CertificateAuthorities(Authority.Public).Verify(context).Status);
         Assert.Equal(SshHostKeyStatus.Mismatch, SshHostKeyVerifiers.AcceptNew(path).Verify(context).Status);
