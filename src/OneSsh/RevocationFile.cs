@@ -1,26 +1,39 @@
 using System.Buffers.Binary;
-using System.Security.Cryptography;
 using System.Text;
-using System.Threading;
 using RecursiveAI.OneCrypto.Wire.Ssh;
 
 namespace RecursiveAI.OneSsh;
 
 /// <summary>A file of revoked keys, as <c>RevokedKeys</c> (sshd_config(5)) and <c>RevokedHostKeys</c> (ssh_config(5)) take them:
-/// a key revocation list (PROTOCOL.krl) or public keys, one a line. It is read for every look, since no time or length tells
-/// that a file is the one seen before, and parsed only when its content has changed. A file that cannot be read or is not wholly
-/// understood is an error, never an empty list.</summary>
-internal sealed class RevocationFile(string path)
+/// a key revocation list (PROTOCOL.krl) or public keys, one a line. It is read for every look and parsed only when its content
+/// has changed. A file that cannot be read or is not wholly understood is an error, never an empty list.</summary>
+internal sealed class RevocationFile
 {
     public const int MaxBytes = 32 * 1024 * 1024;
 
-    private readonly Lock _gate = new();
-    private Parsed? _parsed;
+    private readonly SharedFile<Parsed> _file;
 
-    public string Path { get; } = path;
+    public RevocationFile(string path)
+    {
+        Path = path;
+        _file = new(path, MaxBytes, content =>
+        {
+            try
+            {
+                return new(RevocationList.Parse(path, content), null);
+            }
+            catch (RevocationFileException e)
+            {
+                // Kept too, so that a bad list is not parsed again at every look.
+                return new(null, e);
+            }
+        });
+    }
+
+    public string Path { get; }
 
     /// <summary>How often a content has been parsed.</summary>
-    internal int Parses { get; private set; }
+    internal int Parses => _file.Parses;
 
     /// <summary>The list as the file is now.</summary>
     /// <exception cref="RevocationFileException">The file cannot be read or is not wholly understood.</exception>
@@ -28,45 +41,8 @@ internal sealed class RevocationFile(string path)
     {
         try
         {
-            using var stream = new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 1);
-
-            // The usual case, a list seen before, costs a pass over the file and nothing that grows with it or waits on others.
-            if (stream.CanSeek && Volatile.Read(ref _parsed) is { } seen)
-            {
-                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                Read(stream, chunk => hash.AppendData(chunk.Span));
-                if (seen.Digest.AsSpan().SequenceEqual(hash.GetHashAndReset()))
-                {
-                    return seen.Result();
-                }
-
-                stream.Position = 0;
-            }
-
-            var content = new MemoryStream();
-            Read(stream, chunk => content.Write(chunk.Span));
-            ReadOnlySpan<byte> bytes = content.GetBuffer().AsSpan(0, (int)content.Length);
-            byte[] digest = SHA256.HashData(bytes);
-            lock (_gate)
-            {
-                // Kept under the digest of the very bytes parsed, whatever the file holds by now.
-                if (_parsed is not { } last || !last.Digest.AsSpan().SequenceEqual(digest))
-                {
-                    Parses++;
-                    try
-                    {
-                        last = new(digest, RevocationList.Parse(Path, bytes), null);
-                    }
-                    catch (RevocationFileException e)
-                    {
-                        last = new(digest, null, e);
-                    }
-
-                    Volatile.Write(ref _parsed, last);
-                }
-
-                return last.Result();
-            }
+            Parsed parsed = _file.Load();
+            return parsed.List ?? throw parsed.Error!;
         }
         catch (Exception e) when (e is (IOException and not RevocationFileException) or UnauthorizedAccessException or ArgumentException
             or NotSupportedException)
@@ -75,26 +51,7 @@ internal sealed class RevocationFile(string path)
         }
     }
 
-    private static void Read(FileStream stream, Action<ReadOnlyMemory<byte>> take)
-    {
-        byte[] buffer = new byte[64 * 1024];
-        long total = 0;
-        int read;
-        while ((read = stream.Read(buffer)) > 0)
-        {
-            if ((total += read) > MaxBytes)
-            {
-                throw new RevocationFileException("it is over 32 MiB", 0);
-            }
-
-            take(buffer.AsMemory(0, read));
-        }
-    }
-
-    private sealed record Parsed(byte[] Digest, RevocationList? List, RevocationFileException? Error)
-    {
-        public RevocationList Result() => List ?? throw Error!;
-    }
+    private sealed record Parsed(RevocationList? List, RevocationFileException? Error);
 }
 
 /// <summary>Why a file of revoked keys cannot be used.</summary>

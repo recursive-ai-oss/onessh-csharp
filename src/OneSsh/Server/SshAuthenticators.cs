@@ -17,48 +17,18 @@ public static class SshAuthenticators
     public static ISshAuthenticator AuthorizedKeys(string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        return new AuthorizedKeysAuthenticator(async (_, cancellationToken) =>
+        var file = new SharedFile<string>(path, AuthorizedKeysAuthenticator.MaxFileBytes, Encoding.UTF8.GetString);
+        return new AuthorizedKeysAuthenticator((_, _) =>
         {
             try
             {
-                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bufferSize: 0, useAsync: true);
-                return await ReadTextAsync(file, AuthorizedKeysAuthenticator.MaxFileBytes, cancellationToken).ConfigureAwait(false);
+                return new(file.Load());
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                return null;
+                return new((string?)null);
             }
         });
-    }
-
-    // Anyone can make this run before authenticating, so memory follows what the file holds, not the cap. The length is only a first
-    // look: the file may grow while it is read, and no more than one byte past the cap is ever taken.
-    internal static async ValueTask<string?> ReadTextAsync(Stream file, int maxBytes, CancellationToken cancellationToken)
-    {
-        long length = file.CanSeek ? file.Length : 0;
-        if (length > maxBytes)
-        {
-            return null;
-        }
-
-        // One byte more than expected, so that a single pass also sees the end.
-        var bytes = new byte[(int)Math.Min(Math.Max(length + 1, 256), maxBytes + 1L)];
-        int read = 0;
-        while (true)
-        {
-            read += await file.ReadAtLeastAsync(bytes.AsMemory(read), bytes.Length - read, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false);
-            if (read > maxBytes)
-            {
-                return null;
-            }
-
-            if (read < bytes.Length)
-            {
-                return Encoding.UTF8.GetString(bytes, 0, read);
-            }
-
-            Array.Resize(ref bytes, (int)Math.Min(bytes.Length * 2L, maxBytes + 1L));
-        }
     }
 
     /// <summary>Public keys from <c>authorized_keys</c> text looked up per user; a null result refuses the user. The principal is the

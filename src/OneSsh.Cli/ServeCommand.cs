@@ -308,12 +308,28 @@ internal static class ServeCommand
     // The keys of the file, for the one user this process runs as.
     private sealed class OwnUser(string path, string user) : ISshAuthenticator
     {
+        private Tuple<string, ISshAuthenticator>? _keys;
+
         public ImmutableArray<string> Methods => ["publickey"];
 
         public ValueTask<SshAuthenticationResult> AuthenticateAsync(SshAuthenticationAttempt attempt, CancellationToken cancellationToken) =>
             attempt.UserName == user && Problem(out string file) is null
-                ? SshAuthenticators.AuthorizedKeys(file).AuthenticateAsync(attempt, cancellationToken)
+                ? For(file).AuthenticateAsync(attempt, cancellationToken)
                 : new(SshAuthenticationResult.Reject);
+
+        // Kept from one attempt to the next, so that all of them share one copy of the file; made anew only when a link leads
+        // somewhere else.
+        private ISshAuthenticator For(string file)
+        {
+            Tuple<string, ISshAuthenticator>? keys = Volatile.Read(ref _keys);
+            if (keys?.Item1 != file)
+            {
+                keys = Tuple.Create(file, SshAuthenticators.AuthorizedKeys(file));
+                Volatile.Write(ref _keys, keys);
+            }
+
+            return keys.Item2;
+        }
 
         public void Check()
         {

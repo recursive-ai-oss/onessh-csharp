@@ -1,3 +1,4 @@
+using RecursiveAI.OneSsh;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -21,24 +22,29 @@ public class ServerRobustnessTests
     }
 
     [Fact]
-    public async Task ReadingASmallKeyFileDoesNotAllocateTheCap()
+    public void ReadingASmallKeyFileDoesNotAllocateTheCap()
     {
-        using var file = new MemoryStream(Encoding.UTF8.GetBytes("ssh-ed25519 AAAA\n"));
-
-        // The best of several reads: a collection forced by another thread can add bytes to this thread's count.
-        long least = long.MaxValue;
-        ValueTask<string?> read = default;
-        for (int round = 0; round < 5; round++)
+        string path = Path.GetTempFileName();
+        try
         {
-            file.Position = 0;
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            read = SshAuthenticators.ReadTextAsync(file, Cap, CancellationToken.None);
-            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
-            Assert.True(read.IsCompletedSuccessfully);
-        }
+            File.WriteAllText(path, "ssh-ed25519 AAAA\n");
+            var file = new SharedFile<string>(path, Cap, Encoding.UTF8.GetString);
 
-        Assert.Equal("ssh-ed25519 AAAA\n", await read);
-        Assert.InRange(least, 0, 64 * 1024);
+            // The best of several reads: a collection forced by another thread can add bytes to this thread's count.
+            long least = long.MaxValue;
+            for (int round = 0; round < 5; round++)
+            {
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                Assert.Equal("ssh-ed25519 AAAA\n", file.Load());
+                least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+            }
+
+            Assert.InRange(least, 0, 64 * 1024);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Theory]
@@ -48,15 +54,25 @@ public class ServerRobustnessTests
     [InlineData(5000, 10, 5000, true)]
     [InlineData(5001, 10, 5000, false)]
     [InlineData(100000, 0, 5000, false)]
-    public async Task AFileIsReadWholeOrRefusedEvenWhenItGrows(int size, int reported, int cap, bool read)
+    public void AFileIsReadWholeOrRefusedEvenWhenItGrows(int size, int reported, int cap, bool read)
     {
         var content = new byte[size];
         content.AsSpan().Fill((byte)'a');
         using var file = new Growing(content, reported);
+        var taken = new MemoryStream();
 
-        string? text = await SshAuthenticators.ReadTextAsync(file, cap, CancellationToken.None);
+        Exception? refused = Record.Exception(() => SharedFile<string>.Read(file, cap, chunk => taken.Write(chunk.Span)));
 
-        Assert.Equal(read ? new string('a', size) : null, text);
+        Assert.Equal(read, refused is null);
+        if (read)
+        {
+            Assert.Equal(content, taken.ToArray());
+        }
+        else
+        {
+            Assert.IsType<IOException>(refused);
+        }
+
         Assert.InRange(file.Position, 0, cap + 1);
     }
 

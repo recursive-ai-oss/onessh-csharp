@@ -2,7 +2,6 @@ using System.Formats.Tar;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 
 namespace RecursiveAI.OneSsh.Cli;
 
@@ -95,22 +94,60 @@ internal static class TrustedFile
         return current;
     }
 
-    // The base class library reports a file's owner only through the tar writer, which stats it as it stores it.
+    // The base class library reports a file's owner only through the tar writer, which stats it as it stores it. It stores the
+    // content too, which is not wanted and may be large or a private key: the header is kept and the rest goes nowhere.
     private static PosixTarEntry Stat(string path)
     {
-        // The writer stores the content too, which may be a private key: one buffer, large enough not to grow, wiped after.
-        var buffer = new byte[(Directory.Exists(path) ? 0 : new FileInfo(path).Length) + 4096];
-        using var archive = new MemoryStream(buffer);
-        using (var writer = new TarWriter(archive, TarEntryFormat.Gnu, leaveOpen: true))
+        var header = new HeaderStream();
+        using (var writer = new TarWriter(header, TarEntryFormat.Gnu, leaveOpen: true))
         {
             writer.WriteEntry(path, "file");
         }
 
-        archive.Position = 0;
+        using var archive = new MemoryStream(header.Header, writable: false);
         using var reader = new TarReader(archive);
-        var entry = (PosixTarEntry)reader.GetNextEntry()!;
-        CryptographicOperations.ZeroMemory(buffer);
-        return entry;
+        return (PosixTarEntry)reader.GetNextEntry()!;
+    }
+
+    // Takes a tar archive of one entry with a short name and keeps its first block, the header.
+    private sealed class HeaderStream : Stream
+    {
+        private int _length;
+
+        public byte[] Header { get; } = new byte[512];
+
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            int count = Math.Min(buffer.Length, Header.Length - _length);
+            buffer[..count].CopyTo(Header.AsSpan(_length));
+            _length += count;
+        }
+
+        public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
     }
 
     // A file we create belongs to us.

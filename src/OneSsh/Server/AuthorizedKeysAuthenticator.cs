@@ -33,7 +33,8 @@ internal sealed class AuthorizedKeysAuthenticator(Func<string, CancellationToken
         foreach (Range range in text.AsSpan().Split('\n'))
         {
             ReadOnlySpan<char> line = text.AsSpan(range);
-            if (line.Length <= AuthorizedKey.MaxLineLength
+            ReadOnlySpan<char> start = line.TrimStart();
+            if (!start.IsEmpty && start[0] != '#' && line.Length <= AuthorizedKey.MaxLineLength
                 && AuthorizedKey.TryParse(line.ToString(), _time.LocalTimeZone) is { } entry
                 && Grant(entry, offered, now) is { } restriction)
             {
