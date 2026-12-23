@@ -91,6 +91,8 @@ jobs:
       - name: Directories
         run: |
           sudo install -d -m 755 -o "$(id -un)" -g "$(id -gn)" /opt/interop
+          # /opt gives its directories a default ACL, with which ssh-keygen's private keys become readable to all.
+          setfacl -b -k /opt/interop
           install -d -m 755 /opt/interop/build /opt/interop/build/peers /opt/interop/logs
           echo "ONESSH_ARTIFACTS=$RUNNER_TEMP/artifacts" >> "$GITHUB_ENV"
       - name: Linux packages
