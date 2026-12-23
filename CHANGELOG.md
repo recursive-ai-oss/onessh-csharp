@@ -149,8 +149,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Server: forwarding rules match an address, however it is spelled, only by address rules or `*`; name rules match names.
 - Server: a Unix socket path with a `.` or empty segment is refused, as one with `..` is.
 - Memory held for unread channel data is in proportion to its bytes, for any packet size.
-- A channel the peer closed keeps its place in `MaxChannels` until its data is read or dropped.
-- Server: forwarded connections still draining count against the channel limit.
+- A peer can leave at most `MaxChannels` closed channels with unread data before its next open is refused.
+- Server: forwarded connections, those still draining included, are bounded at twice the channel limit.
 - Events waiting to be read hold a bounded amount of the peer's data; debug text and signal names are cut.
 - Server: a client's terminal is at most 2048 columns by 2048 rows.
 - Server on Windows: the server's own variable names are compared without regard to case.

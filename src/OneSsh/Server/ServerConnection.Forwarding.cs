@@ -22,7 +22,9 @@ internal sealed partial class ServerConnection
     private readonly Dictionary<ListenKey, Listener> _listeners = [];
 
     // Forwarded connections that hold or are about to hold a socket, those still draining after their channel closed included, so a
-    // client cannot gather sockets by closing channels. Bounded by the channel limit. Guarded by _lock.
+    // client cannot gather sockets by closing channels. Bounded at twice the channel limit: open channels are held to the limit
+    // itself, and the rest is room for those closing, whose sockets go a moment after their channel, when a new one may already
+    // be asked for. Guarded by _lock.
     private int _relays;
 
     private const string TooManyRelays = "too many forwarded connections are open or still closing";
@@ -64,7 +66,7 @@ internal sealed partial class ServerConnection
     // Called under _lock. Null at the limit.
     private RelaySlot? TakeRelaySlot()
     {
-        if (_relays >= _state.Settings.Limits.MaxChannels)
+        if (_relays >= 2L * _state.Settings.Limits.MaxChannels)
         {
             return null;
         }

@@ -10,7 +10,7 @@ namespace RecursiveAI.OneSsh.Protocol.Connection;
 // Memory: every byte the peer is allowed to send, or has sent and the application has not consumed, is charged against
 // SshLimits.MaxBufferedBytes. A channel starts with a share of that and grows towards SshLimits.ChannelWindowSize as it is used.
 // No channel is granted less than one maximum packet, so none is ever stuck; the bound is therefore MaxBufferedBytes plus
-// MaxChannels packets. The layer itself keeps nothing for data it has handed over but the count: an event is done with at the
+// MaxChannels packets, and as many again for closed channels whose bytes are still unread. The layer itself keeps nothing for data it has handed over but the count: an event is done with at the
 // next read, and one object per unconsumed packet would cost many times the bytes of a small one.
 internal sealed partial class ConnectionLayer
 {
@@ -28,8 +28,9 @@ internal sealed partial class ConnectionLayer
     /// <summary>Unconsumed bytes of channels the peer closed, still charged until the application consumes them or closes.</summary>
     private readonly Dictionary<uint, (long Bytes, bool FromPeer)> _retained = [];
 
-    // How many of them the peer opened. Each takes the place of a channel until its bytes are gone, so that opening, filling and
-    // closing channels nobody reads stays within the limits.
+    // How many of them the peer opened. They are bounded by the channel limit, apart from the open channels, so that opening,
+    // filling and closing channels nobody reads stays within the limits, while one that is still being read does not stand in
+    // the way of its successor.
     private int _retainedFromPeer;
 
     private long _charged;

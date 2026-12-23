@@ -449,6 +449,48 @@ public sealed class ServerForwardingTests : IDisposable
     }
 
     [Fact]
+    public async Task AtTheLimitAForwardCanBeReplacedAtOnce()
+    {
+        await using SshServerListener listener = await Listen(All, s => s with { Limits = new SshLimits { MaxChannels = 4 } });
+        using Socket target = Target();
+        await using var client = await _rig.ConnectAsync(listener.LocalEndPoint.Port);
+        var held = new List<(Stream Tunnel, Socket Far)>();
+
+        async Task<(Stream, Socket)> Open()
+        {
+            Stream tunnel = await client.OpenTcpAsync("127.0.0.1", PortOf(target), Patience);
+            return (tunnel, await target.AcceptAsync(Patience));
+        }
+
+        for (int i = 0; i < 3; i++)
+        {
+            held.Add(await Open());
+        }
+
+        var reading = new List<Task>();
+        for (int i = 0; i < 500; i++)
+        {
+            (Stream tunnel, Socket far) = await Open();
+            await tunnel.WriteAsync("ping"u8.ToArray(), Patience);
+            await tunnel.DisposeAsync();
+            reading.Add(Task.Run(async () =>
+            {
+                using (far)
+                {
+                    Assert.Equal("ping"u8.ToArray(), await ReadAll(far));
+                }
+            }));
+        }
+
+        await Task.WhenAll(reading);
+        foreach ((Stream tunnel, Socket far) in held)
+        {
+            await tunnel.DisposeAsync();
+            far.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task ManyForwardedConnectionsLeaveNoDescriptorBehind()
     {
         await using SshServerListener listener = await Listen(All);

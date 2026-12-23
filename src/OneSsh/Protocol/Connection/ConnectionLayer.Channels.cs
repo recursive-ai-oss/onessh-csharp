@@ -169,7 +169,7 @@ internal sealed partial class ConnectionLayer
             return;
         }
 
-        if (_channels.Count + _retainedFromPeer >= Limits.MaxChannels || (IsServer && open.Data is SessionOpenData && SessionCount() >= Policy.MaxSessions))
+        if (_channels.Count >= Limits.MaxChannels || _retainedFromPeer >= Limits.MaxChannels || (IsServer && open.Data is SessionOpenData && SessionCount() >= Policy.MaxSessions))
         {
             Refuse(open, SshChannelOpenFailureReason.ResourceShortage, "Too many channels.");
             return;

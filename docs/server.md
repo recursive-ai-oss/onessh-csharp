@@ -277,11 +277,12 @@ ever, so there a cut connection looks like a normal end). A drain does not wait 
 | Listeners per connection (`MaxListenersPerConnection`) | 16 |
 | Listeners per principal (`MaxListenersPerPrincipal`) | 64 |
 | Connecting a forward (`ForwardConnectTimeout`) | 30 s |
-| Forwarded connections per connection | the channel limit (`SshLimits.MaxChannels`, 64) |
+| Forwarded connections per connection | twice the channel limit (`SshLimits.MaxChannels`, 64), closing ones included |
 
 A forwarded connection counts until its socket is closed, which can be up to 10 seconds after its channel while the last bytes are
-still being written. At the limit a new one is refused (the client sees a channel open failure, resource shortage; a connection to
-a remote forward is reset) and nothing already open is cut short.
+still being written. Open ones are held to the channel limit, so a client that closes one and opens another is not refused. At
+twice the limit, which takes that many still being written, a new one is refused (the client sees a channel open failure, resource
+shortage; a connection to a remote forward is cut) and nothing already open is cut short.
 
 Each listener and forwarded connection is audited when it opens and when it ends (`SshForwardAudit`), each refusal as
 `SshRefusalAudit`. On macOS forwarding is the same. On Windows the server does not listen on Unix sockets, which it cannot restrict
