@@ -18,6 +18,9 @@ public sealed class SshConsole : IDisposable
 {
     private readonly object _gate = new();
     private readonly IConsoleDevice _device;
+    private readonly Stream _input;
+    private readonly Stream _output;
+    private readonly Stream _error;
     private readonly List<PosixSignalRegistration> _signals = [];
     private CancellationTokenRegistration _cancellation;
     private Timer? _resizeTimer;
@@ -25,10 +28,15 @@ public sealed class SshConsole : IDisposable
     private bool _raw;
     private bool _disposed;
     private bool _hooked;
+    private int _writing;
+    private bool _closed;
 
     internal SshConsole(IConsoleDevice device)
     {
         _device = device;
+        _input = new GuardedStream(this, static d => d.Input, reads: true);
+        _output = new GuardedStream(this, static d => d.Output, reads: false);
+        _error = new GuardedStream(this, static d => d.Error, reads: false);
         _lastSize = device.GetSize();
         if (!device.IsOutputTerminal && !device.IsInputTerminal)
         {
@@ -60,18 +68,28 @@ public sealed class SshConsole : IDisposable
     public bool IsOutputTerminal => _device.IsOutputTerminal;
 
     /// <summary>The terminal's size: that of standard output, else (except on Windows) of standard input. Null when there is
-    /// none.</summary>
-    public SshTerminalSize? Size => _device.GetSize();
+    /// none, and after <see cref="Dispose"/>.</summary>
+    public SshTerminalSize? Size
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _disposed ? null : _device.GetSize();
+            }
+        }
+    }
 
     /// <summary>Standard input as bytes, redirected or not. On a terminal, reads can be cancelled, and keys arrive as typed only in
-    /// raw mode.</summary>
-    public Stream Input => ReadsInput ? _device.Input : Stream.Null;
+    /// raw mode. Like <see cref="Output"/> and <see cref="Error"/>, it throws <see cref="ObjectDisposedException"/> once the
+    /// console is disposed.</summary>
+    public Stream Input => ReadsInput ? _input : Stream.Null;
 
     /// <summary>Standard output as bytes.</summary>
-    public Stream Output => _device.Output;
+    public Stream Output => _output;
 
     /// <summary>Standard error as bytes.</summary>
-    public Stream Error => _device.Error;
+    public Stream Error => _error;
 
     /// <summary>Opens this process's console. It changes nothing until <see cref="EnterRawMode"/>.</summary>
     /// <exception cref="PlatformNotSupportedException">There is no console: browsers and mobile systems.</exception>
@@ -224,7 +242,49 @@ public sealed class SshConsole : IDisposable
         }
 
         _resizeTimer?.Dispose();
+        _device.StopInput();
+        Close();
+    }
+
+    // Closes the device once, and not under a write: its descriptor number could be reused while the write goes on.
+    private void Close()
+    {
+        lock (_gate)
+        {
+            if (_closed || !_disposed || _writing > 0)
+            {
+                return;
+            }
+
+            _closed = true;
+        }
+
         _device.Dispose();
+    }
+
+    private Stream Use(Func<IConsoleDevice, Stream> choose, bool writing)
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            Stream stream = choose(_device);
+            if (writing)
+            {
+                _writing++;
+            }
+
+            return stream;
+        }
+    }
+
+    private void Written()
+    {
+        lock (_gate)
+        {
+            _writing--;
+        }
+
+        Close();
     }
 
     private void OnExit(object? sender, EventArgs e) => Restore();
@@ -238,6 +298,77 @@ public sealed class SshConsole : IDisposable
                 _ = _device.EnterRaw();
             }
         }
+    }
+
+    // A stream of the console's that stops working with it, rather than use a descriptor that may be something else by then.
+    private sealed class GuardedStream(SshConsole console, Func<IConsoleDevice, Stream> choose, bool reads) : Stream
+    {
+        public override bool CanRead => reads;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => !reads;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer) => Source().Read(buffer);
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            Source().ReadAsync(buffer, cancellationToken);
+
+        public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            Stream target = Target();
+            try
+            {
+                target.Write(buffer);
+            }
+            finally
+            {
+                console.Written();
+            }
+        }
+
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            WriteAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Stream target = Target();
+            try
+            {
+                await target.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                console.Written();
+            }
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        private Stream Source() => reads ? console.Use(choose, writing: false) : throw new NotSupportedException();
+
+        private Stream Target() => reads ? throw new NotSupportedException() : console.Use(choose, writing: true);
     }
 
     private void CheckSize()
@@ -288,6 +419,9 @@ internal interface IConsoleDevice : IDisposable
     bool EnterRaw();
 
     void Restore();
+
+    /// <summary>Stops reading input; the descriptors stay open until disposal.</summary>
+    void StopInput();
 }
 
 /// <summary>Writes a handle directly, with no buffering and none of <see cref="Console"/>'s terminal handling.</summary>

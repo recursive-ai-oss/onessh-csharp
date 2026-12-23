@@ -83,9 +83,15 @@ internal sealed unsafe class UnixConsole : IConsoleDevice
         }
     }
 
-    public void Dispose()
+    public void StopInput()
     {
         _pump?.Stop();
+        _pump = null;
+    }
+
+    public void Dispose()
+    {
+        StopInput();
         _owned?.Dispose();
     }
 }

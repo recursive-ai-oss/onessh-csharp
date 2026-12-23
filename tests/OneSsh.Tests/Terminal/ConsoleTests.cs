@@ -21,6 +21,21 @@ public class ConsoleTests
         + "[ \"$a\" = \"$b\" ] && echo restored || echo \"changed $a $b\"";
 
     [Fact]
+    public async Task TheStreamsOfADisposedConsoleThrow()
+    {
+        Assert.SkipWhen(OperatingSystem.IsBrowser(), "needs a console type");
+        var console = new SshConsole(new ClientShellTests.RedirectedConsole("typed"));
+        Stream input = console.Input, output = console.Output, error = console.Error;
+        output.Write("a"u8);
+        console.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => output.Write("b"u8));
+        Assert.Throws<ObjectDisposedException>(() => error.Write("b"u8));
+        await Assert.ThrowsAsync<ObjectDisposedException>(async () => await error.WriteAsync("b"u8.ToArray()));
+        Assert.Throws<ObjectDisposedException>(() => input.ReadByte());
+        Assert.Throws<ObjectDisposedException>(() => console.Input.ReadByte());
+    }
+
+    [Fact]
     public async Task RedirectionIsReportedNotFailedOn()
     {
         Assert.SkipUnless(Unix, "needs Linux or macOS");

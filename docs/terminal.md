@@ -77,4 +77,6 @@ UTF-8 code page). It is restored on dispose, on cancellation of the token given 
 unhandled, and on SIGINT, SIGQUIT, SIGTERM and SIGHUP or the Windows console events, which then take their usual effect. A signal
 the process was started to ignore (`nohup`, a background job) is left alone and the terminal stays raw. A forced kill cannot be
 covered. After a stop and continue, raw mode is applied again. Size changes come from `SIGWINCH`; Windows is polled.
+Once the console is disposed its streams throw `ObjectDisposedException`, so that nothing goes to a file or socket that has
+taken the descriptor's number since. A write already under way finishes first.
 Do not mix it with `Console`'s input functions.

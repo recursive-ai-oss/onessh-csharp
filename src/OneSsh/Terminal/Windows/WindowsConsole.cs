@@ -157,7 +157,13 @@ internal sealed unsafe class WindowsConsole : IConsoleDevice
         }
     }
 
-    public void Dispose() => _pump?.Stop();
+    public void StopInput()
+    {
+        _pump?.Stop();
+        _pump = null;
+    }
+
+    public void Dispose() => StopInput();
 
     /// <summary>The console settings raw mode changes, for the tests to compare.</summary>
     internal static string State() =>

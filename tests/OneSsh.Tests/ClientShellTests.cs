@@ -210,6 +210,10 @@ public class ClientShellTests
 
         public void Restore() => Raw = false;
 
+        public void StopInput()
+        {
+        }
+
         public void Dispose()
         {
         }
