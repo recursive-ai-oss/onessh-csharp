@@ -86,7 +86,11 @@ internal sealed class SshEnvironment(
     private string SystemDirectory => systemDirectory
         ?? (OperatingSystem.IsWindows()
             ? Path.Combine(NonEmpty(variable("ProgramData")) ?? Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ssh")
-            : "/etc/ssh");
+            // A phone has no system-wide ssh files, and an iOS simulator shows the Mac's, which are not the app's to follow (and
+            // which .NET for iOS fails to read for a user in many groups). So iOS looks in a folder of the app that is not there.
+            : (OperatingSystem.IsIOS() && !OperatingSystem.IsMacCatalyst()) || OperatingSystem.IsTvOS()
+                ? Path.Combine(Home, ".ssh", "system")
+                : "/etc/ssh");
 
     /// <summary>What the user's and the system's ssh_config say for a destination, as <c>ssh</c> reads them.</summary>
     public async Task<SshHostConfiguration> ResolveAsync(

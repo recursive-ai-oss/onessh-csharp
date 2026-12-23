@@ -1,0 +1,66 @@
+name: mobile
+
+# The client in a real app on an Android emulator and an iOS simulator (tests/Mobile), against the published OneCrypto.
+# Started by hand only: it downloads mobile workloads and system images, which is too slow for every push.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ANDROID_IMAGE: system-images;android-35;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Let this user use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator and system image
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install platform-tools emulator "$ANDROID_IMAGE" >/dev/null
+      - name: Smoke
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64" DOTNET_ROOT="$RUNNER_TEMP/dotnet-mobile"
+          sh tests/Mobile/android.sh "$RUNNER_TEMP/android"
+      - name: Logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-logs
+          path: ${{ runner.temp }}/android/**/*.log
+
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      # Each .NET for iOS workload works with one Xcode version, and the newest on the image may have none yet.
+      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+      IOS_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-5
+      IOS_DEVICE_TYPE: com.apple.CoreSimulator.SimDeviceType.iPhone-17
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Smoke
+        run: |
+          export DOTNET_ROOT="$RUNNER_TEMP/dotnet-mobile"
+          sh tests/Mobile/install-dotnet.sh ios "$DOTNET_ROOT"
+          sh tests/Mobile/ios.sh "$RUNNER_TEMP/ios"
+      - name: Logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-logs
+          path: ${{ runner.temp }}/ios/**/*.log

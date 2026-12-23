@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Outside OneSsh.slnx: a normal build needs no mobile workload. Run it with ../android.sh. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <RuntimeIdentifier>android-x64</RuntimeIdentifier>
+    <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <ApplicationId>org.recursiveai.onessh.smoke</ApplicationId>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+    <IsPackable>false</IsPackable>
+    <!-- Trim everything, not only the platform assemblies, so that the library has to survive it. -->
+    <TrimMode>full</TrimMode>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../Smoke/MobileSmoke.cs" />
+    <ProjectReference Include="../../../src/OneSsh/OneSsh.csproj" />
+  </ItemGroup>
+
+</Project>

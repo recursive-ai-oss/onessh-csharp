@@ -16,6 +16,7 @@ The one-line calls take `[user@]host` or `ssh://[user@]host[:port]`, the two for
 ## What the one-line calls read
 
 The home directory is `HOME`, else `USERPROFILE`, else the user profile.
+On iOS and tvOS there are no system-wide ssh files: nothing is read from `/etc/ssh`, which in a simulator is the Mac's.
 
 - Configuration: `.ssh/config`, then the system's `ssh_config` (`/etc/ssh`, or `%ProgramData%\ssh` on Windows), resolved as
   [ssh-config.md](ssh-config.md) says. Either may be missing. A `Match exec` runs its command with the user's shell.
