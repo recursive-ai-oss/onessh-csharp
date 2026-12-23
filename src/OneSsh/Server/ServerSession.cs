@@ -85,6 +85,10 @@ internal sealed class ServerSession(SshServerSettings settings, SshSessionPolicy
 
     private static uint Side(uint characters) => Math.Min(characters, SshTerminalSize.MaxSide);
 
+    /// <summary>How the system compares variable names: without regard to case on Windows, where a client's
+    /// <c>ssh_original_command</c> would otherwise stand in for the server's.</summary>
+    internal StringComparer EnvironmentNames { get; init; } = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
     private const string AgentVariable = "SSH_AUTH_SOCK";
 
     // Names only the server writes: a client that set one itself could pass for another address or command.
@@ -99,7 +103,12 @@ internal sealed class ServerSession(SshServerSettings settings, SshSessionPolicy
         ReadOnlyMemory<byte>? originalCommand, EndPoint? client, EndPoint? server, string? agentSocket,
         (string Display, string AuthorityFile)? x11, out ImmutableHashSet<string> clientNames)
     {
-        var result = _environment.ToImmutableDictionary(StringComparer.Ordinal).ToBuilder();
+        var result = ImmutableDictionary.CreateBuilder<string, string>(EnvironmentNames);
+        foreach ((string name, string value) in _environment)
+        {
+            result[name] = value;
+        }
+
         foreach (string name in ServerNames)
         {
             result.Remove(name);
@@ -108,7 +117,7 @@ internal sealed class ServerSession(SshServerSettings settings, SshSessionPolicy
         result.Remove(AgentVariable);
         result.Remove("DISPLAY");
         result.Remove("XAUTHORITY");
-        var fromClient = result.Keys.ToHashSet(StringComparer.Ordinal);
+        var fromClient = result.Keys.ToHashSet(EnvironmentNames);
         foreach ((string name, string value) in policy.Environment)
         {
             result[name] = value;
@@ -156,7 +165,7 @@ internal sealed class ServerSession(SshServerSettings settings, SshSessionPolicy
             }
         }
 
-        clientNames = fromClient.ToImmutableHashSet(StringComparer.Ordinal);
+        clientNames = fromClient.ToImmutableHashSet(EnvironmentNames);
         return result.ToImmutable();
     }
 

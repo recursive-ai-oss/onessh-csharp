@@ -23,6 +23,9 @@ On Windows the process is created suspended, put in a job object that ends with 
 pseudoconsole (ConPTY); without one, on three pipes, which are the only handles it inherits. The shell is `%ComSpec%`; a command
 runs as `cmd.exe /d /s /c "command"` and must be UTF-8. A pseudoconsole is at most 2048 by 2048.
 
+A limit on Windows: the handles a new process is given are inheritable while it is being created. A process that the application
+itself starts at that moment, inheriting handles without naming which, can receive a session's pipes and hold them open.
+
 ## Environment and directory
 
 Nothing of the server's environment is passed on by accident. A process gets `SshProcessBackendOptions.BaseEnvironment`, then the

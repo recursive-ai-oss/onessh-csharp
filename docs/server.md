@@ -188,7 +188,7 @@ A session's variables are, each replacing the ones before it: the client's that 
 environment (`HOME`, `USER`, `LOGNAME`, `SHELL`, `PATH`), the policy's, and the server's `SSH_CONNECTION`, `SSH_CLIENT`, under a
 forced command `SSH_ORIGINAL_COMMAND`, and with X11 forwarding `DISPLAY` and `XAUTHORITY`. `TERM` is the terminal request's unless the policy sets it. The client can never set the
 `SSH_` names above or `SSH_TTY` (which is not set). The connection's addresses are known only to a listening server, not over
-`SshServer.ServeAsync`.
+`SshServer.ServeAsync`. On Windows variable names are compared without regard to case, as the system does.
 
 A client's terminal is at most 2048 columns by 2048 rows, whatever it asks for when the terminal is requested or resized.
 

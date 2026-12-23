@@ -93,6 +93,21 @@ public class PeerDataBoundTests
         Assert.Equal((100u, 2048u), (session.Terminal.Columns, session.Terminal.Rows));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheServersVariableNamesAreComparedAsTheSystemComparesThem(bool ignoreCase)
+    {
+        var session = new ServerSession(Settings, new SshSessionPolicy { AcceptEnvironment = ["*"] })
+        {
+            EnvironmentNames = ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal,
+        };
+        session.Handle(new EnvRequest("ssh_original_command", "forged"), null);
+        session.Handle(new EnvRequest("Ssh_Auth_Sock", "/forged"), null);
+        var environment = session.Environment(null);
+        Assert.Equal(ignoreCase ? 0 : 2, environment.Count);
+    }
+
     private static SshServerSettings Settings { get; } = new()
     {
         HostKeys = [],
