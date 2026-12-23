@@ -1,5 +1,10 @@
 # Shared by the peer scripts: a pinned download, and a temporary build directory that is removed on exit.
 
+# Says where a script is, in words of our own: what the builds print themselves may not be shown publicly.
+step() {
+    echo "step: $*"
+}
+
 # fetch URL SHA256 FILE
 fetch() {
     curl -fsSL --retry 3 -o "$3" "$1"

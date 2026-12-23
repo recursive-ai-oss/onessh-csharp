@@ -41,11 +41,13 @@ if [ -n "$ssl" ]; then
     # Only libcrypto is used.
     openssl=$prefix/openssl
     if [ ! -f "$openssl/lib/libcrypto.a" ]; then
+        step "openssl $ssl: fetch and configure"
         if [ ! -f "$work/openssl-$ssl/Makefile" ]; then
             fetch https://github.com/openssl/openssl/releases/download/$tag/openssl-$ssl.tar.gz $sslsha "$work/openssl.tar.gz"
             tar -xzf "$work/openssl.tar.gz" -C "$work"
             (cd "$work/openssl-$ssl" && ./config no-shared -fPIC -std=gnu17 --prefix="$openssl" --openssldir="$openssl/ssl" > "$prefix/openssl.log" 2>&1)
         fi
+        step "openssl $ssl: make"
         # 1.0.2 does not build reliably in parallel.
         case $ssl in
             1.0.*) (cd "$work/openssl-$ssl" && make build_crypto >> "$prefix/openssl.log" 2>&1) ;;
@@ -58,12 +60,17 @@ if [ -n "$ssl" ]; then
     flags="--with-ssl-dir=$openssl"
     export LIBS="-ldl -lpthread"
 fi
+# Before 9.5 configure takes a two-part zlib version, such as the 1.3 of Ubuntu 24.04, for too old.
+case $version in
+    7.4p1|8.9p1) flags="$flags --without-zlib-version-check" ;;
+esac
 if [ "$version" = 7.4p1 ]; then
     # The sandbox of that age refuses system calls newer C libraries make.
     flags="$flags --with-sandbox=no"
     export CFLAGS="-O2 -std=gnu17 -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion"
 fi
 
+step "openssh $version: fetch"
 if [ ! -f "$work/openssh-$version/configure" ]; then
     fetch "https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/openssh-$version.tar.gz" $sha256 "$work/openssh.tar.gz"
     tar -xzf "$work/openssh.tar.gz" -C "$work"
@@ -73,12 +80,15 @@ chmod 755 "$prefix/empty"
 
 cd "$work/openssh-$version"
 # The headers fetched above are for OpenSSL 3; a release with its own OpenSSL takes only zlib from them, its own coming first.
+step "openssh $version: configure"
 [ -f config.status ] || {
     # shellcheck disable=SC2086
     ./configure -C --prefix="$prefix" --sysconfdir="$prefix/etc" --with-privsep-path="$prefix/empty" --with-pid-dir="$prefix/run" $flags ${CONFIGURE_FLAGS:-} \
         > "$prefix/configure.log" 2>&1
 }
+step "openssh $version: make"
 make -j"${JOBS:-4}" > "$prefix/make.log" 2>&1
+step "openssh $version: install"
 # "make install" would also create host keys and check the privilege separation user.
 make install-nokeys > "$prefix/install.log" 2>&1
 "$prefix/bin/ssh" -V

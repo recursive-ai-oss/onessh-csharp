@@ -90,10 +90,13 @@ jobs:
       # Dropbear does not read the authorized_keys below it. Short, because it holds Unix sockets.
       - name: Directories
         run: |
+          # Runner images leave /opt writable to all, and then Dropbear refuses every key below it.
+          sudo chmod go-w /opt
           sudo install -d -m 755 -o "$(id -un)" -g "$(id -gn)" /opt/interop
           # /opt gives its directories a default ACL, with which ssh-keygen's private keys become readable to all.
           setfacl -b -k /opt/interop
           install -d -m 755 /opt/interop/build /opt/interop/build/peers /opt/interop/logs
+          ls -ld /opt /opt/interop
           echo "ONESSH_ARTIFACTS=$RUNNER_TEMP/artifacts" >> "$GITHUB_ENV"
       - name: Linux packages
         run: |
@@ -115,7 +118,8 @@ jobs:
         run: |
           umask 022
           if ! bash -ec "$COMMAND" > "$RUNNER_TEMP/build.out" 2>&1; then
-            grep -E '^(curl|sha256sum|E):' "$RUNNER_TEMP/build.out" || true
+            # The scripts' own "step:" lines say how far it got; they and the download errors are all that may be shown.
+            grep -E '^(step|curl|sha256sum|E):' "$RUNNER_TEMP/build.out" || true
             echo "::error::the peer did not build; run its script locally to see why"
             exit 1
           fi
