@@ -95,14 +95,19 @@ public class ServerRobustnessTests
 
         using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
         int calls = 0;
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SshServerListener.AcceptLoopAsync(
+        Task loop = SshServerListener.AcceptLoopAsync(
             _ =>
             {
                 calls++;
                 throw new SocketException((int)SocketError.TooManyOpenSockets);
             },
             _ => { },
-            stop.Token));
+            stop.Token);
+
+        // It ends between two calls or in the pause after one, which throws.
+        await loop.ContinueWith(static _ => { }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default)
+            .WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        Assert.False(loop.IsFaulted);
         Assert.InRange(calls, 17, 40);
     }
 }
