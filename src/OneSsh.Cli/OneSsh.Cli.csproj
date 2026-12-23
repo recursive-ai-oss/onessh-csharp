@@ -12,6 +12,11 @@
     <ProjectReference Include="../OneSsh/OneSsh.csproj" />
   </ItemGroup>
 
+  <!-- The library's cleaner for text a server chose, built into the tool too. -->
+  <ItemGroup>
+    <Compile Include="../OneSsh/Runtime/ServerText.cs" Link="ServerText.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="$(LibName).Tests" />
   </ItemGroup>

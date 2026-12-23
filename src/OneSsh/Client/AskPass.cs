@@ -3,6 +3,8 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 
+using RecursiveAI.OneSsh.Runtime;
+
 namespace RecursiveAI.OneSsh.Client;
 
 /// <summary>The program <c>SSH_ASKPASS</c> names, asked what <c>ssh</c> would ask it (ssh(1), ENVIRONMENT). It gets the question as
@@ -119,11 +121,11 @@ internal static class AskPass
         };
     }
 
-    // Control characters other than the line break, which includes NUL, do not belong in a question.
+    // Text a server chose may be in a question: only the line break of the characters that move, hide or reorder text stays.
     private static string Clean(string text)
     {
         string bounded = text.Length > MaxQuestionLength ? text[..MaxQuestionLength] : text;
-        return string.Concat(bounded.Select(c => char.IsControl(c) && c != '\n' ? ' ' : c));
+        return ServerText.Clean(bounded, lines: true, replacement: ' ');
     }
 
     // A batch file's arguments are read again by cmd.exe, which does not follow the quoting they were passed with, and a question

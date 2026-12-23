@@ -1,6 +1,7 @@
 using System.Buffers;
-using System.Globalization;
 using System.Text;
+
+using RecursiveAI.OneSsh.Runtime;
 
 namespace RecursiveAI.OneSsh.Scp;
 
@@ -41,17 +42,7 @@ internal static class ScpText
     /// text on a terminal (Unicode format characters and line separators; CVE-2019-6109 is about output made to mislead).</summary>
     public static string Printable(ReadOnlySpan<byte> text)
     {
-        var shown = new StringBuilder(Encoding.UTF8.GetString(text[..Math.Min(text.Length, 512)]));
-        for (int i = 0; i < shown.Length; i++)
-        {
-            if (char.IsControl(shown[i])
-                || char.GetUnicodeCategory(shown[i]) is UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
-            {
-                shown[i] = '?';
-            }
-        }
-
-        return shown.ToString();
+        return ServerText.Clean(Encoding.UTF8.GetString(text[..Math.Min(text.Length, 512)])).Replace('\t', '?');
     }
 
     /// <summary>

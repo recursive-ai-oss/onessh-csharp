@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Net.Sockets;
 using System.Text;
 
+using RecursiveAI.OneSsh.Runtime;
+
 namespace RecursiveAI.OneSsh.Cli;
 
 /// <summary>What the tool says on standard error. Much of it comes from the other end of a connection, so all of it is made safe
@@ -35,26 +37,7 @@ internal static class Report
     }
 
     /// <summary>Replaces control and formatting characters, which could move the cursor, hide text or reorder it.</summary>
-    public static string Clean(string text, bool lines = false)
-    {
-        var clean = new StringBuilder(text.Length);
-        foreach (char c in text)
-        {
-            bool keep = c == '\t' || (lines && c == '\n')
-                || (!char.IsControl(c)
-                    && char.GetUnicodeCategory(c) is not (UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator));
-            if (keep)
-            {
-                clean.Append(c);
-            }
-            else if (!(lines && c == '\r'))
-            {
-                clean.Append('?');
-            }
-        }
-
-        return clean.ToString();
-    }
+    public static string Clean(string text, bool lines = false) => ServerText.Clean(text, lines);
 
     public static bool IsExpected(Exception ex) => ex is SshException or IOException or SocketException or TimeoutException
         or ArgumentException or UnauthorizedAccessException or InvalidOperationException or OperationCanceledException

@@ -1,11 +1,14 @@
+using RecursiveAI.OneSsh.Runtime;
+
 namespace RecursiveAI.OneSsh;
 
 /// <summary>The base of every exception this library raises for SSH failures. Argument errors, cancellation and plain I/O errors keep their
-/// usual .NET types.</summary>
+/// usual .NET types. <see cref="Exception.Message"/> holds no control or formatting characters, so it can be shown or logged;
+/// properties documented as the peer's text keep it as it was sent.</summary>
 public abstract class SshException : Exception
 {
     private protected SshException(string message, Exception? innerException = null)
-        : base(message, innerException)
+        : base(ServerText.Clean(message), innerException)
     {
     }
 }
