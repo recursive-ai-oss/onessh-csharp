@@ -3,11 +3,11 @@ name: ci
 # Build, all tests and the NativeAOT smoke app on Linux (x64 and arm64), Windows and macOS; the packages are built on Linux x64.
 # On Linux the tests also run against a pinned OpenSSH and, on x64, a Kerberos realm of their own (tools/peers); without those they skip.
 #
-# Everything runs on main, ci-check/** (where a release commit is checked before it is tagged), release/**, pull requests, by hand
-# and once a week. Other branches get the quick job only, and check/** none: those start one of the other workflows.
+# Runs on main, ci-check/** (where a release commit is checked before it is tagged), release/**, pull requests, by hand and once a
+# week. A run always means all four systems: the release workflow relies on that. Other branches get quick.yml.
 on:
   push:
-    branches: ['**', '!check/**']
+    branches: [main, 'ci-check/**', 'release/**']
     paths-ignore: [README.md, 'docs/**']
   pull_request:
     paths-ignore: [README.md, 'docs/**']
@@ -28,32 +28,8 @@ env:
   DOTNET_NOLOGO: '1'
 
 jobs:
-  quick:
-    if: >-
-      github.event_name == 'push' && github.ref != 'refs/heads/main'
-      && !startsWith(github.ref, 'refs/heads/ci-check/') && !startsWith(github.ref, 'refs/heads/release/')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # Build output goes outside the checkout; the runner context is only available inside steps.
-      - name: Artifacts directory
-        run: echo "ONESSH_ARTIFACTS=$RUNNER_TEMP/artifacts" >> "$GITHUB_ENV"
-      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
-        with:
-          global-json-file: global.json
-      - name: Build
-        run: dotnet build OneSsh.slnx -c Release
-      - name: Test
-        run: dotnet test --solution OneSsh.slnx -c Release --no-build
-
   test:
     name: ${{ matrix.rid }}
-    if: >-
-      github.event_name != 'push' || github.ref == 'refs/heads/main'
-      || startsWith(github.ref, 'refs/heads/ci-check/') || startsWith(github.ref, 'refs/heads/release/')
     strategy:
       fail-fast: false
       matrix:

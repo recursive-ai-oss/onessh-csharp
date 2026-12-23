@@ -1,0 +1,37 @@
+name: quick
+
+# Build and tests on Linux x64 for branches the ci workflow does not run on. check/** starts one of the other workflows instead.
+on:
+  push:
+    branches: ['**', '!main', '!ci-check/**', '!release/**', '!check/**']
+    paths-ignore: [README.md, 'docs/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quick-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  quick:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Build output goes outside the checkout; the runner context is only available inside steps.
+      - name: Artifacts directory
+        run: echo "ONESSH_ARTIFACTS=$RUNNER_TEMP/artifacts" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+      - name: Build
+        run: dotnet build OneSsh.slnx -c Release
+      - name: Test
+        run: dotnet test --solution OneSsh.slnx -c Release --no-build
