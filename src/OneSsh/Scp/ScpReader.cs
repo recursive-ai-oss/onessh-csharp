@@ -42,6 +42,38 @@ internal sealed class ScpReader(Stream stream)
             : throw new SshScpException($"The server sent \"{ScpText.Printable(line.Span)}\" where an answer was due. A shell start-up file that prints something causes this.");
     }
 
+    /// <summary>The error the peer sent before it ended the transfer, past any successes not yet read; null when the next thing
+    /// is something else or there is nothing whole to read. Only for a transfer that has already failed.</summary>
+    public async ValueTask<ScpErrorRecord?> ReadPendingErrorAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (await FillAsync(cancellationToken).ConfigureAwait(false))
+            {
+                byte status = _buffer[_start];
+                if (status == 0)
+                {
+                    _start++;
+                    continue;
+                }
+
+                if (status is not (1 or 2))
+                {
+                    break;
+                }
+
+                ReadOnlyMemory<byte> line = await ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                return new ScpErrorRecord(status == 2, ScpText.Printable(line.Span[1..]));
+            }
+        }
+        catch (Exception e) when (e is SshException or IOException or OperationCanceledException)
+        {
+            // The failure already in hand is the one to report.
+        }
+
+        return null;
+    }
+
     /// <summary>Data of a file: at least one byte.</summary>
     /// <exception cref="SshScpException">The stream ended.</exception>
     public async ValueTask<int> ReadContentAsync(Memory<byte> destination, CancellationToken cancellationToken)

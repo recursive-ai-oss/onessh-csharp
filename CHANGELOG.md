@@ -122,6 +122,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- A copy whose server reports an error and closes at once now always gives the server's error; it could give only "The
+  server closed the transfer."
 - A host written as an IP address in any spelling (`127.1`, `0x7f.1`) is matched against `known_hosts`, certificates and
   pins as that address, and a host that reads as an address with a made-up `%` scope is refused.
 - The errors for a revoked host key and a refused host certificate, in the library and `onessh`, no longer suggest removing

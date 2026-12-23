@@ -8,6 +8,9 @@ internal sealed class ScpWriter(Stream stream)
 {
     private static readonly byte[] Success = [0];
 
+    /// <summary>True once a write failed because the peer had ended the transfer.</summary>
+    public bool PeerClosed { get; private set; }
+
     public ValueTask WriteSuccessAsync(CancellationToken cancellationToken) => WriteAsync(Success, cancellationToken);
 
     /// <summary>An error instead of a record or an answer; after a fatal one the writer says no more.</summary>
@@ -75,5 +78,9 @@ internal sealed class ScpWriter(Stream stream)
     }
 
     // The stream written is the peer's, so this is the peer ending the transfer and not a local file failing.
-    private static SshScpException Closed(IOException e) => new("The server closed the transfer.", e);
+    private SshScpException Closed(IOException e)
+    {
+        PeerClosed = true;
+        return new("The server closed the transfer.", e);
+    }
 }

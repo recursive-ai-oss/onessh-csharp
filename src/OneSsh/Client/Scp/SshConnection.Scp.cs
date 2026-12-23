@@ -155,7 +155,9 @@ public sealed partial class SshConnection
         SshExit exit;
         try
         {
-            await transfer(new ScpReader(session.StandardOutput), new ScpWriter(session.StandardInput)).ConfigureAwait(false);
+            var reader = new ScpReader(session.StandardOutput);
+            var writer = new ScpWriter(session.StandardInput);
+            await TransferAsync(reader, writer, () => transfer(reader, writer), cancellationToken).ConfigureAwait(false);
             await session.StandardInput.DisposeAsync().ConfigureAwait(false);
             exit = await session.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -174,6 +176,29 @@ public sealed partial class SshConnection
         if (exit.Status is not (null or 0) || exit.Signal is not null)
         {
             throw new SshScpException($"The remote scp failed.{await ExplainAsync(session, cancellationToken).ConfigureAwait(false)}");
+        }
+    }
+
+    /// <summary>Runs <paramref name="transfer"/>. A server may send an error and close before the client's next write, which
+    /// then fails with the error still unread: what the server said is reported in place of the failed write.</summary>
+    internal static async Task TransferAsync(ScpReader reader, ScpWriter writer, Func<Task> transfer, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await transfer().ConfigureAwait(false);
+        }
+        catch (SshScpException e) when (writer.PeerClosed)
+        {
+            // The channel is closed, so this reads what has already arrived; the limit is for a stream that does not end.
+            using var soon = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            soon.CancelAfter(TimeSpan.FromSeconds(2));
+            if (await reader.ReadPendingErrorAsync(soon.Token).ConfigureAwait(false) is { } said)
+            {
+                throw new SshScpException($"The server reported: {said.Message}", e);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            throw;
         }
     }
 
