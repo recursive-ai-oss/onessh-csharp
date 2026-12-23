@@ -176,28 +176,58 @@ internal static class KeygenCommand
 
     private static async Task<ISigningKey> OpenAsync(string path)
     {
+        byte[] content = ReadAuthorityKey(path);
+        char[]? passphrase = null;
         try
         {
-            return SshKeyFile.Load(path);
-        }
-        catch (PkcsPasswordException)
-        {
-            // Encrypted: asked for once, as ssh-keygen asks.
-        }
+            try
+            {
+                return SshKeyFile.Read(content);
+            }
+            catch (PkcsPasswordException)
+            {
+                // Encrypted: asked for once, as ssh-keygen asks.
+            }
 
-        char[] passphrase = (UserPrompts.Create()?.Passphrase is { } ask ? await ask(path, CancellationToken.None).ConfigureAwait(false) : null)
-            ?? throw new UsageException($"{path} is encrypted, and no passphrase was given.");
-        try
-        {
-            return SshKeyFile.Load(path, passphrase);
-        }
-        catch (PkcsPasswordException)
-        {
-            throw new IOException($"{path} did not open: the passphrase is wrong, or the file is damaged.");
+            passphrase = (UserPrompts.Create()?.Passphrase is { } ask ? await ask(path, CancellationToken.None).ConfigureAwait(false) : null)
+                ?? throw new UsageException($"{path} is encrypted, and no passphrase was given.");
+            try
+            {
+                return SshKeyFile.Read(content, passphrase);
+            }
+            catch (PkcsPasswordException)
+            {
+                throw new IOException($"{path} did not open: the passphrase is wrong, or the file is damaged.");
+            }
         }
         finally
         {
-            Array.Clear(passphrase);
+            Array.Clear(content);
+            Array.Clear(passphrase ?? []);
+        }
+    }
+
+    // As ssh-keygen does: whoever can read an authority's key can certify anyone. The mode is that of the file that is read.
+    private static byte[] ReadAuthorityKey(string path)
+    {
+        const int MaxBytes = 64 * 1024;
+        const UnixFileMode Others = UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
+            | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1);
+        if (!OperatingSystem.IsWindows() && (File.GetUnixFileMode(stream.SafeFileHandle) & Others) != 0)
+        {
+            throw new UnauthorizedAccessException($"{path} can be read or changed by others; chmod 600 {path}");
+        }
+
+        var buffer = new byte[MaxBytes + 1];
+        try
+        {
+            int length = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+            return length <= MaxBytes ? buffer[..length] : throw new IOException($"{path} is too large to be a private key.");
+        }
+        finally
+        {
+            Array.Clear(buffer);
         }
     }
 

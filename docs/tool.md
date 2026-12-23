@@ -94,7 +94,8 @@ onessh keygen -Q [-l] -f krl [file ...]
 ```
 
 **Signing** (`-s`) writes `key-cert.pub` beside each `key.pub`. An encrypted authority key is asked for like any passphrase
-([Questions](#questions)). A certificate that is there is replaced; anything else there is left alone and is an error.
+([Questions](#questions)). A certificate that is there is replaced; anything else there is left alone and is an error. As with `ssh-keygen`, an authority
+key that others can read or change is refused (Linux and macOS).
 
 | Option | Meaning |
 |---|---|

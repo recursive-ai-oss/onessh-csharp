@@ -186,6 +186,21 @@ public sealed class ToolKeygenTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(UnixFileMode.GroupRead)]
+    [InlineData(UnixFileMode.OtherRead)]
+    [InlineData(UnixFileMode.GroupWrite)]
+    public async Task AnAuthorityKeyOthersCanReachSignsNothing(UnixFileMode others)
+    {
+        SetMode(PathOf("ca"), UnixFileMode.UserRead | UnixFileMode.UserWrite | others);
+
+        Ran ran = await Tool("-s", PathOf("ca"), "-I", "x", "-n", "alice", PathOf("user.pub"));
+
+        Assert.Equal(255, ran.Code);
+        Assert.Contains("chmod 600", ran.Error, StringComparison.Ordinal);
+        Assert.False(File.Exists(PathOf("user-cert.pub")));
+    }
+
     private static void SetMode(string path, UnixFileMode mode)
     {
         if (!OperatingSystem.IsWindows())
