@@ -69,9 +69,10 @@ internal static class KeyScanCommand
             {
                 try
                 {
-                    if (await ScanAsync(host, port, algorithms, timeout).ConfigureAwait(false) is { } key)
+                    if (await ScanAsync(host, port, algorithms, timeout).ConfigureAwait(false) is var (scanned, key))
                     {
-                        string name = port == 22 ? host : $"[{host}]:{port}";
+                        // The name the line is for: an address as the connection wrote it.
+                        string name = port == 22 ? scanned : $"[{scanned}]:{port}";
                         Console.Out.Write($"{Report.Clean(name)} {key.ToAuthorizedKey().TrimEnd()}\n");
                         found = true;
                     }
@@ -93,7 +94,7 @@ internal static class KeyScanCommand
         return found ? 0 : 1;
     }
 
-    private static async Task<SshPublicKey?> ScanAsync(string host, int port, ImmutableArray<string> algorithms, TimeSpan timeout)
+    private static async Task<(string Host, SshPublicKey Key)?> ScanAsync(string host, int port, ImmutableArray<string> algorithms, TimeSpan timeout)
     {
         SshPublicKey? presented = null;
         var settings = new SshClientSettings
@@ -124,6 +125,6 @@ internal static class KeyScanCommand
             throw new TimeoutException($"No host key within {timeout.TotalSeconds} seconds.");
         }
 
-        return presented;
+        return presented is null ? null : (settings.Host, presented);
     }
 }

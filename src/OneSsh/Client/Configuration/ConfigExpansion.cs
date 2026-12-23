@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using RecursiveAI.OneSsh.Runtime;
 
 namespace RecursiveAI.OneSsh.Client.Configuration;
 
@@ -149,13 +150,11 @@ internal sealed record ConfigTokens(
             && IPAddress.TryParse(name.AsSpan(0, percent), out IPAddress? address) && address.AddressFamily == AddressFamily.InterNetworkV6;
     }
 
-    /// <summary>The form a host name takes: addresses with a colon or a zone are kept, IPv4 is written in dotted form and names
-    /// are lower case (observed against OpenSSH 10.6).</summary>
+    /// <summary>The form a host name takes: an address is written in its usual form and names are lower case (observed against
+    /// OpenSSH 10.6); a name with a colon or a "%" is kept.</summary>
+    /// <exception cref="ArgumentException">As <see cref="HostAddress.Address"/>.</exception>
     public static string NormalizeHost(string host) =>
-        host.AsSpan().IndexOfAny(':', '%') >= 0 ? host
-        : host.Contains('.', StringComparison.Ordinal) && IPAddress.TryParse(host, out IPAddress? address)
-            && address.AddressFamily == AddressFamily.InterNetwork ? address.ToString()
-        : host.ToLowerInvariant();
+        HostAddress.Address(host) ?? (host.AsSpan().IndexOfAny(':', '%') >= 0 ? host : host.ToLowerInvariant());
 
     /// <summary>Refuses destination names that could act in a shell, a pattern or an option list. At least what ssh 10.6 refuses
     /// (observed), and for hosts also <c>[]*?/#,@!</c> and white space.</summary>
@@ -168,6 +167,9 @@ internal sealed record ConfigTokens(
         {
             throw new ArgumentException("The host name has characters that are not allowed.", nameof(request));
         }
+
+        // Refuses what only looks like a name: an address with a made-up scope.
+        _ = HostAddress.Address(host);
 
         if (request.UserName is { } user && (user.Length == 0 || user[0] == '-' || user.Where((c, i) => c == '-' && i > 0 && char.IsWhiteSpace(user[i - 1])).Any()
             || user.Any(static c => char.IsControl(c) || Shell.Contains(c, StringComparison.Ordinal))))

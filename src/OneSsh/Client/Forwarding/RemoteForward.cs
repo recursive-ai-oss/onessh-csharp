@@ -163,16 +163,17 @@ internal sealed class RemoteForward : Forward
         Socket? socket = null;
         try
         {
-            if (!Permits(request.Host!, request.Port))
+            // The name comes through the server: it is judged and connected to as what a socket would read it as.
+            if (!TryCanonical(request.Host!, out string host) || !Permits(host, request.Port))
             {
                 failure = SshChannelOpenFailureReason.AdministrativelyProhibited;
             }
             else
             {
                 socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-                EndPoint target = IPAddress.TryParse(request.Host, out IPAddress? address)
+                EndPoint target = IPAddress.TryParse(host, out IPAddress? address)
                     ? new IPEndPoint(address, request.Port)
-                    : new DnsEndPoint(request.Host!, request.Port);
+                    : new DnsEndPoint(host, request.Port);
                 if (!await TryConnectAsync(socket, target, stop).ConfigureAwait(false))
                 {
                     failure = SshChannelOpenFailureReason.ConnectFailed;
@@ -220,9 +221,26 @@ internal sealed class RemoteForward : Forward
         }
 
         ReadOnlySpan<char> number = entry.AsSpan(colon + 1);
-        return (name is "*" || name.SequenceEqual(host))
+        return (name is "*" || name.SequenceEqual(host)
+            // An address is the same one however it is written.
+            || (IPAddress.TryParse(name, out _) && TryCanonical(name.ToString(), out string listed)
+                && listed.Equals(host, StringComparison.OrdinalIgnoreCase)))
             && (number is "*" || (int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out int value) && value == port));
     });
+
+    private static bool TryCanonical(string name, out string canonical)
+    {
+        try
+        {
+            canonical = HostAddress.Canonical(name);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            canonical = string.Empty;
+            return false;
+        }
+    }
 
     private async Task<bool> TryConnectAsync(Socket socket, EndPoint destination, CancellationToken stop)
     {

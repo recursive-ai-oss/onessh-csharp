@@ -29,8 +29,15 @@ public sealed record SshClientSettings
         };
     }
 
-    /// <summary>The server's name or address; also what host key verification is about.</summary>
-    public required string Host { get; init; }
+    /// <summary>The server's name or address; also what host key verification is about. An address in any spelling .NET
+    /// accepts (<c>127.1</c>, <c>0:0:0:0:0:0:0:1</c>) is kept in its usual one, and a scope (<c>%zone</c>) only on a link-local
+    /// IPv6 address.</summary>
+    /// <exception cref="ArgumentException">It reads as an address but is not a usable one, such as <c>::1%example.com</c>.</exception>
+    public required string Host
+    {
+        get;
+        init => field = HostAddress.Canonical(value);
+    }
 
     /// <summary>Default 22.</summary>
     public int Port { get; init; } = 22;

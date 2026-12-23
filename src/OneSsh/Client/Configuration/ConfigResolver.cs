@@ -618,7 +618,16 @@ internal sealed class ConfigResolver
             case "hostname":
                 // Expanded at once, because later Match lines see it.
                 var tokens = Tokens(_request.Host, CurrentUser, string.Empty);
-                values = [ConfigTokens.NormalizeHost(tokens.Expand(values[0], "%h", environment: false, tilde: false))];
+                string expanded = tokens.Expand(values[0], "%h", environment: false, tilde: false);
+                try
+                {
+                    values = [ConfigTokens.NormalizeHost(expanded)];
+                }
+                catch (ArgumentException ex)
+                {
+                    throw new FormatException(ex.Message, ex);
+                }
+
                 if (Find("hostname") is not null)
                 {
                     return;

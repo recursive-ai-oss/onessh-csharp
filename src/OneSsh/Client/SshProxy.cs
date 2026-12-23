@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using RecursiveAI.OneSsh.Runtime;
 
 namespace RecursiveAI.OneSsh.Client;
 
@@ -94,6 +95,7 @@ public sealed class SshProxy
             throw new ArgumentException("The host is not a name or address of printable ASCII, up to 255 characters.", nameof(host));
         }
 
+        host = HostAddress.Canonical(host);
         return token => ConnectAsync(host, port, token);
     }
 

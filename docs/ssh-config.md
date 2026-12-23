@@ -49,8 +49,13 @@ Tokens are those ssh_config(5) TOKENS lists for each keyword; `${NAME}` is read 
 last `ProxyJump` hop (observed). `Hostname` is expanded as it is read, because later `Match` lines see it; other values are
 expanded after the last file.
 
-A host name taken from a file is written in lower case unless it has a `:` or `%`, and an IPv4 address in dotted form
-(observed).
+A host name is written in lower case unless it has a `:` or `%`. A string that .NET reads as an IP address, in any spelling
+(`127.1`, `0x7f.1`, `2130706433`, a dotted address with a final dot, `0:0:0:0:0:0:0:1`), is that address: it is written in the
+usual form, and `known_hosts`, certificates, pins and the connection all use it. `Host` lines still match what was typed, as
+with ssh. A scope (`%zone`) is kept on a link-local IPv6 address only, where it is a number or an interface's name (of this
+machine, or short and without a dot other than before a number, for a jump host or proxy to reach); a number on any other
+address is dropped; anything else, such as `::1%example.com` or `::1%lo`, is refused. ssh 10.6 was observed to connect to
+`::1%1` and to refuse `::1%lo`.
 
 ## Algorithm lists
 

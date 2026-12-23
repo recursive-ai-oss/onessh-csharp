@@ -164,6 +164,16 @@ internal sealed record SshDestination(string? User, string Host, int? Port)
             throw Invalid("the host name has characters that are not allowed");
         }
 
+        try
+        {
+            // The host stays as typed, which is what ssh_config's Host lines match.
+            _ = HostAddress.Address(host);
+        }
+        catch (ArgumentException)
+        {
+            throw Invalid("it reads as an IP address, with a scope (%) that is not one");
+        }
+
         return host;
     }
 

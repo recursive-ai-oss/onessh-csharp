@@ -122,6 +122,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- A host written as an IP address in any spelling (`127.1`, `0x7f.1`) is matched against `known_hosts`, certificates and
+  pins as that address, and a host that reads as an address with a made-up `%` scope is refused.
 - Client: on iOS the one-line calls no longer read `/etc/ssh`, which in a simulator was the Mac's own.
 - `KnownHostsCommand`'s `%H` refuses the names a command may not be given.
 - Windows: host and user names that could turn into quotes in a command, or leave a directory in a file path, are refused;

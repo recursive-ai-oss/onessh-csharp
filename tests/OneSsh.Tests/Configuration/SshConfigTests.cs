@@ -247,7 +247,6 @@ public sealed class SshConfigTests : IDisposable
     [Theory]
     [InlineData("ProxyCommand nc %h", "a%b", "u")]
     [InlineData("ProxyCommand nc %n", "10.0.0.1%b", "u")]
-    [InlineData("ProxyCommand nc %h", "fe80::1%a%b", "u")]
     [InlineData("ProxyCommand nc %h", "name:x%b", "u")]
     [InlineData("ProxyCommand nc %r", "h", "a%b")]
     [InlineData("Match exec \"test %h\"", "a%b", "u")]
