@@ -268,32 +268,30 @@ internal static class ServeCommand
     // The keys of the file, for the one user this process runs as.
     private sealed class OwnUser(string path, string user) : ISshAuthenticator
     {
-        private readonly ISshAuthenticator _keys = SshAuthenticators.AuthorizedKeys(path);
-
-        public ImmutableArray<string> Methods => _keys.Methods;
+        public ImmutableArray<string> Methods => ["publickey"];
 
         public ValueTask<SshAuthenticationResult> AuthenticateAsync(SshAuthenticationAttempt attempt, CancellationToken cancellationToken) =>
-            attempt.UserName == user && Problem() is null
-                ? _keys.AuthenticateAsync(attempt, cancellationToken)
+            attempt.UserName == user && Problem(out string file) is null
+                ? SshAuthenticators.AuthorizedKeys(file).AuthenticateAsync(attempt, cancellationToken)
                 : new(SshAuthenticationResult.Reject);
 
         public void Check()
         {
-            if (Problem() is { } problem)
+            if (Problem(out _) is { } problem)
             {
                 throw new UnauthorizedAccessException(problem);
             }
         }
 
-        // As sshd's StrictModes: whoever can write the file can log in.
-        private string? Problem()
+        // As sshd's StrictModes: whoever can write the file, or replace it, can log in.
+        private string? Problem(out string file)
         {
+            file = path;
             try
             {
                 return !File.Exists(path) ? $"There is no authorized_keys file {path}."
-                    : !OperatingSystem.IsWindows() && (File.GetUnixFileMode(path) & (UnixFileMode.GroupWrite | UnixFileMode.OtherWrite)) != 0
-                        ? $"{path} can be written by others; chmod 600 it."
-                        : null;
+                    : OperatingSystem.IsWindows() ? null
+                    : TrustedFile.Problem(path, Environment.GetEnvironmentVariable("HOME"), TrustedFile.UserId, out file);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

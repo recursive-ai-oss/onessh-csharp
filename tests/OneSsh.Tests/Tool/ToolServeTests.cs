@@ -11,6 +11,42 @@ namespace RecursiveAI.OneSsh.Tests.Tool;
 public class ToolServeTests
 {
     [Fact]
+    public async Task ServeRefusesKeysThatOthersCouldChange()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file ownership.");
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        await using ToolRig rig = await ToolRig.StartAsync();
+        string folder = rig.PathOf("keys");
+        Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        string file = rig.PathOf("keys/authorized_keys");
+        rig.Secret("keys/authorized_keys", "# none\n");
+        int me = TrustedFile.UserId;
+        Assert.Null(TrustedFile.Problem(file, rig.Directory, me, out _));
+
+        // Another user's file, as far as the check can tell.
+        Assert.Contains("belongs to another user", TrustedFile.Problem(file, rig.Directory, me + 1, out _));
+
+        UnixFileMode shared = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupWrite;
+        File.SetUnixFileMode(folder, shared);
+        string? problem = TrustedFile.Problem(file, rig.Directory, me, out _);
+        Assert.Contains("chmod go-w", problem);
+        Assert.Contains("keys", problem);
+
+        // Through a link, what counts is where it leads.
+        File.CreateSymbolicLink(rig.PathOf("linked"), file);
+        Assert.NotNull(TrustedFile.Problem(rig.PathOf("linked"), rig.Directory, me, out string resolved));
+        Assert.EndsWith("keys/authorized_keys", resolved);
+
+        (int status, _, string error) = await rig.RunAsync(["serve", "--authorized-keys", file, "--listen", "127.0.0.1:0", "--exec"]);
+        Assert.NotEqual(0, status);
+        Assert.Contains("chmod go-w", error);
+    }
+
+    [Fact]
     public async Task ServeLetsItsUsersKeyDoWhatIsGrantedAndNoMore()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Runs a POSIX shell.");

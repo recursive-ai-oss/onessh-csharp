@@ -88,8 +88,10 @@ onessh serve --authorized-keys file [grant ...] [--listen address[:port]] [--hos
 ```
 
 A server for the account that starts it. It never switches users: a login under any other name is refused. Only public keys and
-certificates of the `authorized_keys` file get in, with its options applied ([server.md](server.md)); the file must exist and must
-not be writable by others, checked at start and at every login.
+certificates of the `authorized_keys` file get in, with its options applied ([server.md](server.md)). The file must exist. On
+Linux and macOS it and every directory above it, up to the home directory (the root for a file outside it), must belong to you or
+to root and be writable by nobody else, the group included; symbolic links are resolved first. This is checked at start and at
+every login, and the error names the path to `chown` or `chmod`.
 
 - **Address:** `127.0.0.1:2222` unless `--listen` says otherwise (`[::1]:22`, `0.0.0.0:2200`; port 0 picks a free one).
 - **Host key:** an Ed25519 key in `--host-key`, by default `onessh/ssh_host_ed25519_key` under `$XDG_CONFIG_HOME` or
