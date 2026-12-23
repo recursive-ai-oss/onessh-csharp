@@ -54,7 +54,8 @@ A host name is written in lower case unless it has a `:` or `%`. A string that .
 usual form, and `known_hosts`, certificates, pins and the connection all use it. `Host` lines still match what was typed, as
 with ssh. A scope (`%zone`) is kept on a link-local IPv6 address only, where it is a number or an interface's name (of this
 machine, or short and without a dot other than before a number, for a jump host or proxy to reach); a number on any other
-address is dropped; anything else, such as `::1%example.com` or `::1%lo`, is refused. ssh 10.6 was observed to connect to
+address is dropped; anything else, such as `::1%example.com` or `::1%lo`, is refused. One pair of brackets around an IPv6 address is taken off (ssh
+10.6 does not resolve such a name); other brackets, control characters and a NUL in a line are refused. ssh 10.6 was observed to connect to
 `::1%1` and to refuse `::1%lo`.
 
 ## Algorithm lists

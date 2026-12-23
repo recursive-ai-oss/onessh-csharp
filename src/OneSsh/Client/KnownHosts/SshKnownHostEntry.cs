@@ -1,8 +1,12 @@
 using System.Buffers.Text;
 using System.Diagnostics.CodeAnalysis;
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using RecursiveAI.OneCrypto.Wire.Ssh;
+
+using RecursiveAI.OneSsh.Runtime;
 
 namespace RecursiveAI.OneSsh.Client;
 
@@ -76,13 +80,28 @@ public sealed class SshKnownHostEntry
     /// <param name="name">A lower-cased name in the form <see cref="KnownHostName.Format"/> gives.</param>
     internal bool MatchesName(string name)
     {
+        // A host typed as "127.0.0.1." is looked up without the dot here, and with it by ssh (observed against OpenSSH 10.6),
+        // so lines written either way are the address's.
+        bool? judged = Judge(name);
+        if (judged != false && WithFinalDot(name) is { } dotted)
+        {
+            judged = Judge(dotted) ?? judged;
+        }
+
+        // A revocation holds however the address is spelled: stricter than ssh, which matches the text.
+        return judged == true || (judged is null && Marker == SshKnownHostMarker.Revoked && !IsHashed && Spells(name));
+    }
+
+    // True for a match, false when a negated pattern rejects the line, null when nothing on it is about the name.
+    private bool? Judge(string name)
+    {
         if (IsHashed)
         {
-            return MatchesHash(name);
+            return MatchesHash(name) ? true : null;
         }
 
         // A negated pattern that matches rejects the whole line, whatever else matched.
-        bool matched = false;
+        bool? matched = null;
         foreach (Range range in Hosts.AsSpan().Split(','))
         {
             ReadOnlySpan<char> pattern = Hosts.AsSpan(range);
@@ -104,6 +123,45 @@ public sealed class SshKnownHostEntry
         }
 
         return matched;
+    }
+
+    // "127.0.0.1" or "[127.0.0.1]:2222" as it reads with a final dot on the address; null for anything else.
+    private static string? WithFinalDot(string name)
+    {
+        int end = name.StartsWith('[') ? name.IndexOf("]:", StringComparison.Ordinal) : name.Length;
+        int start = name.StartsWith('[') ? 1 : 0;
+        return end > start && IPAddress.TryParse(name.AsSpan(start, end - start), out IPAddress? address)
+            && address.AddressFamily == AddressFamily.InterNetwork
+                ? name.Insert(end, ".")
+                : null;
+    }
+
+    // Whether a pattern without wildcards is another way of writing the address in the name.
+    private bool Spells(string name)
+    {
+        foreach (string pattern in Hosts.Split(','))
+        {
+            if (pattern.AsSpan().IndexOfAny("*?!") >= 0)
+            {
+                continue;
+            }
+
+            int port = pattern.StartsWith('[') ? pattern.LastIndexOf("]:", StringComparison.Ordinal) : -1;
+            try
+            {
+                if (HostAddress.Address(port < 0 ? pattern : pattern[1..port]) is { } address
+                    && name.Equals(port < 0 ? address : $"[{address}{pattern[port..]}", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            catch (ArgumentException)
+            {
+                // Not a host at all.
+            }
+        }
+
+        return false;
     }
 
     [SuppressMessage("Security", "CA5350", Justification = "The known_hosts format fixes HMAC-SHA1; it hides host names and authenticates nothing.")]

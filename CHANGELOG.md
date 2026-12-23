@@ -122,6 +122,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- A host, listen address or proxy name with a control character, and a socket path or `ssh_config` line with a NUL, is
+  refused. An IPv6 address in brackets, as `Uri.Host` gives it, is accepted.
+- `known_hosts` lines follow ssh for an address: they are matched as written against its usual form, with or without a final
+  dot; a `@revoked` line holds in every spelling.
 - A copy whose server reports an error and closes at once now always gives the server's error; it could give only "The
   server closed the transfer."
 - A host written as an IP address in any spelling (`127.1`, `0x7f.1`) is matched against `known_hosts`, certificates and

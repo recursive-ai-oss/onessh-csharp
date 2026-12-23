@@ -29,6 +29,7 @@ public sealed class SshProxy
     private SshProxy(Kind kind, string proxyHost, int proxyPort, string? userName, string? password)
     {
         ArgumentException.ThrowIfNullOrEmpty(proxyHost);
+        HostAddress.Check(proxyHost);
         ArgumentOutOfRangeException.ThrowIfLessThan(proxyPort, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(proxyPort, 65535);
         if (password is not null && userName is null)

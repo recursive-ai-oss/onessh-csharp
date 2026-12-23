@@ -61,6 +61,10 @@ A host is **new** when no plain line names it and no authority on file covers it
 does not record the plain key of a host that should present a certificate (`ssh` with `accept-new` does). Inside `Combine` it
 records only a key that no other part vouches for. `AcceptNew` without a path needs a home directory.
 
+A host that is an address is looked up in its usual form, as ssh does (observed against OpenSSH 10.6): a line spelled
+`127.1` or `0:0:0:0:0:0:0:1` is not that host's. A final dot (`127.0.0.1.`) is taken either way, and a `@revoked` line
+holds in every spelling.
+
 A revoked key and a refused host certificate are errors of their own (`Revoked`, `CertificateProblem`), and their text never
 suggests changing the line that refused them.
 

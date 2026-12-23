@@ -23,6 +23,8 @@ public sealed class AddressAsNameTests
     [InlineData("fe80::1%eth0.100", "fe80::1%eth0.100")]
     [InlineData("Host.Example.", "Host.Example.")]
     [InlineData("a%b.example", "a%b.example")]
+    [InlineData("[::1]", "::1")]
+    [InlineData("[FE80::1%eth9]", "fe80::1%eth9")]
     public void AHostIsKeptAsWhatItConnectsTo(string written, string kept) =>
         Assert.Equal(kept, new SshClientSettings
         {
@@ -40,11 +42,44 @@ public sealed class AddressAsNameTests
     [InlineData("fe80::1%a%b")]
     [InlineData("::1%")]
     [InlineData("[::1]:22")]
+    [InlineData("[[::1]]")]
+    [InlineData("[127.0.0.1]")]
+    [InlineData("[a.example]")]
+    [InlineData("127.0.0.1\0.example.com")]
+    [InlineData("localhost\0.example.com")]
+    [InlineData("a.example\n")]
     public async Task WhatOnlyLooksLikeAnAddressOrANameIsRefused(string written)
     {
         Assert.Throws<ArgumentException>(() => HostAddress.Canonical(written));
-        Assert.Throws<ArgumentException>(() => SshDestination.Parse("user@" + written));
+        // The destination form takes brackets around an address, as ssh:// does.
+        Assert.ThrowsAny<ArgumentException>(() => SshDestination.Parse("user@[" + written + "]"));
         await Assert.ThrowsAnyAsync<Exception>(async () => await SshConfig.ResolveAsync(Request(written)));
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1.", "", true)]
+    [InlineData("[127.0.0.1.]:2222", "", true)]
+    [InlineData("127.0.0.1.", "@revoked", true)]
+    [InlineData("127.1", "@revoked", true)]
+    [InlineData("0:0:0:0:0:0:0:1", "@revoked", true)]
+    [InlineData("[0x7f.1]:2222", "@revoked", true)]
+    [InlineData("127.1", "", false)] // As ssh: a line is matched as text.
+    [InlineData("0:0:0:0:0:0:0:1", "", false)]
+    [InlineData("127.0.0.1.,!127.0.0.1", "", false)]
+    [InlineData("*,!127.0.0.1.", "", false)]
+    [InlineData("127.0.0.2.", "@revoked", false)]
+    public void AKnownHostsLineIsTheAddressesUnderTheSpellingsSshOrRevocationAsks(string hosts, string marker, bool matches)
+    {
+        var entry = SshKnownHostEntry.Parse("kh", 1, $"{marker} {hosts} ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMisrSxQz3BzTbyaEt7u6XBseF6TkaYFkRjv2NZXytxe".TrimStart())!;
+        string host = hosts.Contains(':', StringComparison.Ordinal) && !hosts.StartsWith('[') ? "::1" : "127.0.0.1";
+        Assert.Equal(matches, entry.Matches(host, hosts.StartsWith('[') ? 2222 : 22));
+    }
+
+    [Fact]
+    public void AForwardOrProxyHostWithANulIsRefused()
+    {
+        Assert.Throws<ArgumentException>(() => SshProxy.Socks5("127.0.0.1\0.example.com"));
+        Assert.Throws<ArgumentException>(() => HostAddress.CheckPath("/run/a\0b"));
     }
 
     [Fact]
@@ -54,6 +89,7 @@ public sealed class AddressAsNameTests
         Assert.Equal(("127.0.0.1", "0x7f.1"), (typed.HostName.Value, typed.OriginalHost));
         SshHostConfiguration set = await SshConfig.ResolveAsync(Request("alias") with { Options = ["HostName=0:0:0:0:0:0:0:1"] });
         Assert.Equal("::1", set.HostName.Value);
+        Assert.Equal("::1", (await SshConfig.ResolveAsync(Request("alias") with { Options = ["HostName=[::1]"] })).HostName.Value);
         await Assert.ThrowsAsync<SshConfigurationException>(
             async () => await SshConfig.ResolveAsync(Request("alias") with { Options = ["HostName=" + Name] }));
     }

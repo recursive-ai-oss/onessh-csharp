@@ -471,6 +471,7 @@ public sealed partial class SshConnection : IAsyncDisposable
     public Task<SshTunnelStream> OpenTcpAsync(string host, int port, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(host);
+        HostAddress.Check(host);
         ArgumentOutOfRangeException.ThrowIfLessThan(port, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(port, 65535);
         return SshTunnelStream.OpenAsync(_driver, new DirectTcpipOpenData(host, (uint)port, "127.0.0.1", 0), cancellationToken);
@@ -483,6 +484,7 @@ public sealed partial class SshConnection : IAsyncDisposable
     public Task<SshTunnelStream> OpenUnixSocketAsync(string path, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
+        HostAddress.CheckPath(path);
         return SshTunnelStream.OpenAsync(_driver, new DirectStreamLocalOpenData(path, string.Empty, 0), cancellationToken);
     }
 
@@ -502,6 +504,7 @@ public sealed partial class SshConnection : IAsyncDisposable
     public Task<SshForward> ForwardLocalAsync(EndPoint listen, string host, int port, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(host);
+        HostAddress.Check(host);
         ArgumentOutOfRangeException.ThrowIfLessThan(port, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(port, 65535);
         return Listen(listen, socket =>
@@ -516,6 +519,7 @@ public sealed partial class SshConnection : IAsyncDisposable
     public Task<SshForward> ForwardLocalAsync(EndPoint listen, string remoteSocketPath, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(remoteSocketPath);
+        HostAddress.CheckPath(remoteSocketPath);
         return Listen(listen, _ => new DirectStreamLocalOpenData(remoteSocketPath, string.Empty, 0), cancellationToken);
     }
 
@@ -543,6 +547,7 @@ public sealed partial class SshConnection : IAsyncDisposable
     public Task<SshForward> ForwardRemoteAsync(string bindAddress, int bindPort, string host, int port, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(host);
+        HostAddress.Check(host);
         ArgumentOutOfRangeException.ThrowIfLessThan(port, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(port, 65535);
         EndPoint destination = IPAddress.TryParse(host, out IPAddress? ip) ? new IPEndPoint(ip, port) : new DnsEndPoint(host, port);
@@ -553,6 +558,13 @@ public sealed partial class SshConnection : IAsyncDisposable
     [UnsupportedOSPlatform("browser")]
     public Task<SshForward> ForwardRemoteAsync(string bindAddress, int bindPort, EndPoint destination, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(bindAddress);
+        HostAddress.Check(bindAddress);
+        if (destination is DnsEndPoint named)
+        {
+            HostAddress.Check(named.Host);
+        }
+
         ArgumentNullException.ThrowIfNull(bindAddress);
         ArgumentOutOfRangeException.ThrowIfNegative(bindPort);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(bindPort, 65535);
@@ -578,6 +590,7 @@ public sealed partial class SshConnection : IAsyncDisposable
         string bindAddress, int bindPort, IReadOnlyList<string>? permittedDestinations = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(bindAddress);
+        HostAddress.Check(bindAddress);
         ArgumentOutOfRangeException.ThrowIfNegative(bindPort);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(bindPort, 65535);
         foreach (string entry in permittedDestinations ?? [])
@@ -607,6 +620,13 @@ public sealed partial class SshConnection : IAsyncDisposable
     [UnsupportedOSPlatform("browser")]
     public Task<SshForward> ForwardRemoteAsync(string remoteSocketPath, EndPoint destination, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(remoteSocketPath);
+        HostAddress.CheckPath(remoteSocketPath);
+        if (destination is DnsEndPoint named)
+        {
+            HostAddress.Check(named.Host);
+        }
+
         ArgumentException.ThrowIfNullOrEmpty(remoteSocketPath);
 
         // A path too long for a socket address fails here rather than when it is reported.

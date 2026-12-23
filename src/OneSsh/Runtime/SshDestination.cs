@@ -148,7 +148,7 @@ internal sealed record SshDestination(string? User, string Host, int? Port)
     }
 
     private static string Address(string text) =>
-        IPAddress.TryParse(text, out IPAddress? address) && address.AddressFamily == AddressFamily.InterNetworkV6
+        text.AsSpan().IndexOfAny('[', ']') < 0 && IPAddress.TryParse(text, out IPAddress? address) && address.AddressFamily == AddressFamily.InterNetworkV6
             ? CheckHost(text)
             : throw Invalid("only an IPv6 address goes in brackets");
 

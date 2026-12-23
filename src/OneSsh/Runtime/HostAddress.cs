@@ -14,14 +14,26 @@ internal static class HostAddress
     /// from the usual form in case alone, and otherwise written the usual way (observed against OpenSSH 10.6). Every
     /// spelling .NET reads as an address counts, such as <c>127.1</c> or <c>0x7f.1</c>. A scope (<c>%zone</c>) is kept on a
     /// link-local IPv6 address only, and dropped when it is a number on any other. A link-local scope may name an interface
-    /// that is not here, because the address may be for a jump host or a proxy command to reach.</summary>
-    /// <exception cref="ArgumentException">It would be read as an address although it is not one that can be meant: its scope is
-    /// not one a link-local address can have (a number or an interface's name), or it has brackets or a port.</exception>
+    /// that is not here, because the address may be for a jump host or a proxy command to reach.
+    /// One pair of brackets around an IPv6 address, as <c>Uri.Host</c> gives it, is taken off.</summary>
+    /// <exception cref="ArgumentException">It holds a control character or other brackets, or it would be read as an address
+    /// although it is not one that can be meant: its scope is not one a link-local address can have (a number or an interface's
+    /// name), or it has a port.</exception>
     public static string? Address(string host) =>
         Usual(host) is not { } usual ? null : usual.Equals(host, StringComparison.OrdinalIgnoreCase) ? host : usual;
 
     private static string? Usual(string host)
     {
+        // The system resolver takes a C string: a NUL would have the whole matched and only its start connected to.
+        Check(host);
+        if (host.AsSpan().IndexOfAny('[', ']') >= 0)
+        {
+            return host is ['[', .. var inner, ']'] && inner.AsSpan().IndexOfAny('[', ']') < 0
+                && IPAddress.TryParse(inner, out IPAddress? bracketed) && bracketed.AddressFamily == AddressFamily.InterNetworkV6
+                    ? Usual(inner)
+                    : throw Invalid();
+        }
+
         // .NET takes any text after "%" as a scope and ignores what it does not know, so "::1%.example.com" is ::1 to a
         // socket while a pattern for *.example.com matches it. A resolver also takes a dotted address with a final dot.
         if (!IPAddress.TryParse(host, out IPAddress? address)
@@ -29,11 +41,6 @@ internal static class HostAddress
                 && address.AddressFamily == AddressFamily.InterNetwork))
         {
             return null;
-        }
-
-        if (host.Any(static c => c is '[' or ']' || char.IsControl(c)))
-        {
-            throw Invalid();
         }
 
         int percent = host.IndexOf('%', StringComparison.Ordinal);
@@ -89,7 +96,27 @@ internal static class HostAddress
     [return: NotNullIfNotNull(nameof(host))]
     public static string? Canonical(string? host) => host is null ? null : Address(host) ?? host;
 
+    /// <summary>Refuses a host or listen address with a control character in it.</summary>
+    /// <exception cref="ArgumentException">It has one.</exception>
+    public static void Check(string host)
+    {
+        if (host.Any(char.IsControl))
+        {
+            throw new ArgumentException("The host has a control character in it.");
+        }
+    }
+
+    /// <summary>Refuses a socket path with a NUL, at which whoever opens it would stop reading.</summary>
+    /// <exception cref="ArgumentException">It has one.</exception>
+    public static void CheckPath(string path)
+    {
+        if (path.Contains('\0', StringComparison.Ordinal))
+        {
+            throw new ArgumentException("The socket path has a NUL in it.");
+        }
+    }
+
     private static ArgumentException Invalid() => new(
-        "The host reads as an IP address but is not a usable one: a scope (%) names a network interface of a link-local IPv6 "
-        + "address, and no brackets or port belong in a host.");
+        "The host is not a usable name or IP address: a scope (%) names a network interface of a link-local IPv6 address, "
+        + "brackets go around an IPv6 address only, and a port does not belong in a host.");
 }

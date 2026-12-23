@@ -150,6 +150,12 @@ internal sealed class ConfigResolver
         {
             _cancellationToken.ThrowIfCancellationRequested();
             number++;
+            // ssh reads a line as a C string; a path or name cut at a NUL is not the one that was checked.
+            if (ConfigLine.Split(raw) is var (cut, value) && (cut.Contains('\0', StringComparison.Ordinal) || value.Contains('\0', StringComparison.Ordinal)))
+            {
+                throw new SshConfigurationException("A line has a NUL character in it.");
+            }
+
             if (ConfigLine.Split(raw) is not var (word, rest))
             {
                 continue;
