@@ -141,7 +141,7 @@ internal static class PolicyRules
     }
 
     /// <summary>Unix socket paths. <c>*</c> and <c>?</c> stay within one path segment, except in the pattern <c>*</c>, which grants
-    /// every path. A path with a <c>..</c> segment is never granted.</summary>
+    /// every path. A path with a <c>.</c>, <c>..</c> or empty segment is never granted.</summary>
     public static bool AllowsPath(ImmutableArray<string> patterns, string path)
     {
         if (path.Length == 0 || path.Contains('\0', StringComparison.Ordinal))
@@ -149,10 +149,15 @@ internal static class PolicyRules
             return false;
         }
 
+        // "." and an empty segment name no directory of their own, so a wildcard would take them and match a level higher up.
+        // Only the first segment, before the leading slash, is empty in a plain path.
         string[] segments = path.Split('/');
-        if (Array.IndexOf(segments, "..") >= 0)
+        for (int s = 0; s < segments.Length; s++)
         {
-            return false;
+            if (segments[s] is "." or ".." || (s > 0 && segments[s].Length == 0))
+            {
+                return false;
+            }
         }
 
         foreach (string pattern in patterns)

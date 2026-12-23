@@ -81,7 +81,7 @@ refusal raises `PolicyRefused` for the audit trail.
   zone, IPv4-mapped IPv6) is matched by value against address rules and `*` alone. An address rule is an address, a pattern of
   digits, dots and wildcards, or a pattern with a colon. A string with `:`, `%` or brackets that is no address, or an address with
   a trailing dot, is granted by `*` alone.
-- In socket path patterns `*` and `?` stay within one segment; the pattern `*` alone grants every path. A path with a `..` segment
-  matches nothing. Symbolic links are the business of whoever opens the socket.
+- In socket path patterns `*` and `?` stay within one segment; the pattern `*` alone grants every path. A path with a `.`, `..` or empty
+  segment (`a//b`, a trailing slash) matches nothing. Symbolic links are the business of whoever opens the socket.
 - At most `MaxChannels` forwards are listened on per connection.
 - After `no-more-sessions@openssh.com`, opening a session channel ends the connection (`PROTOCOL` §2.2).

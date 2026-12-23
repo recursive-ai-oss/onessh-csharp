@@ -491,6 +491,16 @@ public class PolicyNarrowingTests
     }
 
     [Theory]
+    [InlineData("/x/*/app.sock", "/x/./app.sock")]
+    [InlineData("/x/*/app.sock", "/x//app.sock")]
+    [InlineData("/var/run/*/*", "/var/run/./docker.sock")]
+    [InlineData("/x/*", "/x/")]
+    [InlineData("*", "/x/./a")]
+    [InlineData("*", "//x")]
+    public void ADotOrEmptySegmentIsNeverGranted(string pattern, string path) =>
+        Assert.False(PolicyRules.AllowsPath([pattern], path));
+
+    [Theory]
     [InlineData("10.0.0.*", "10.0.0.evil.example", "10.0.0.evil.example")]
     [InlineData("10.0.0.*", "10.0.0.*a", "10.0.0.xa")]
     [InlineData("10.0.0.*a", "10.0.0.*", "10.0.0.xa")]
