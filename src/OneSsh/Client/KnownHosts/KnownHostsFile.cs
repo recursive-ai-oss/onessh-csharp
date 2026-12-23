@@ -1,5 +1,8 @@
 using System.Diagnostics;
+using System.Formats.Tar;
+using System.Runtime.Versioning;
 using System.Security.Cryptography;
+using RecursiveAI.OneSsh.Client.Configuration;
 
 namespace RecursiveAI.OneSsh.Client;
 
@@ -57,7 +60,7 @@ internal static class KnownHostsFile
             return;
         }
 
-        string target = Resolve(path);
+        string target = await ResolveForWriteAsync(path, cancellationToken).ConfigureAwait(false);
 
         // UserKnownHostsFile /dev/null is common; renaming a file over a device would destroy it.
         if (!OperatingSystem.IsWindows() && target.StartsWith("/dev/", StringComparison.Ordinal))
@@ -125,6 +128,54 @@ internal static class KnownHostsFile
     }
 
     private static string LockPath(string target) => target + ".lock";
+
+    // As Resolve, for a write: a link is followed only when it is this user's or root's, so that nobody else can choose the
+    // file. The kernel's own guard for shared directories does not see a link that is resolved here.
+    private static async Task<string> ResolveForWriteAsync(string path, CancellationToken cancellationToken)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return Resolve(path);
+        }
+
+        string target = Path.GetFullPath(path);
+        for (int links = 0; new FileInfo(target).LinkTarget is not null; links++)
+        {
+            // Owner and destination from one look at the link.
+            (int owner, string next) = ReadLink(target);
+            if (owner != 0 && owner != await ConfigFileReader.UserIdAsync(cancellationToken).ConfigureAwait(false))
+            {
+                throw new IOException($"'{target}' is a link that belongs to another user, so nothing is written through it.");
+            }
+
+            if (links == 40)
+            {
+                throw new IOException($"'{path}' has too many symbolic links.");
+            }
+
+            target = Path.GetFullPath(next, Path.GetDirectoryName(target)!);
+        }
+
+        return target;
+    }
+
+    // The base class library reports a file's owner only through the tar writer, which stats it as it stores it.
+    [UnsupportedOSPlatform("windows")]
+    private static (int Owner, string Target) ReadLink(string path)
+    {
+        using var archive = new MemoryStream();
+        using (var writer = new TarWriter(archive, TarEntryFormat.Gnu, leaveOpen: true))
+        {
+            writer.WriteEntry(path, "link");
+        }
+
+        archive.Position = 0;
+        using var reader = new TarReader(archive);
+        var entry = (PosixTarEntry)reader.GetNextEntry()!;
+        return entry.EntryType == TarEntryType.SymbolicLink
+            ? (entry.Uid, entry.LinkName)
+            : throw new IOException($"'{path}' changed while it was being looked at.");
+    }
 
     // The file a write goes to: links are followed, so that they stay links.
     private static string Resolve(string path)
@@ -221,15 +272,20 @@ internal static class KnownHostsFile
 
     private static async Task<FileStream> LockAsync(string path, CancellationToken cancellationToken)
     {
-        var options = new FileStreamOptions { Mode = FileMode.OpenOrCreate, Access = FileAccess.ReadWrite, Share = FileShare.None };
-        if (!OperatingSystem.IsWindows())
-        {
-            options.UnixCreateMode = OwnerFile;
-        }
-
         long started = Stopwatch.GetTimestamp();
         while (true)
         {
+            // Never OpenOrCreate, which would make a file wherever a link left here points; CreateNew follows none.
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Share = FileShare.None };
+            if (File.Exists(path))
+            {
+                options.Mode = FileMode.Open;
+            }
+            else if (!OperatingSystem.IsWindows())
+            {
+                options.UnixCreateMode = OwnerFile;
+            }
+
             try
             {
                 return new FileStream(path, options);

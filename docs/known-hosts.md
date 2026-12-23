@@ -83,7 +83,8 @@ certificate algorithm when an authority covers the host, ahead of the rest befor
 ## Writing
 
 A change is written to a new file which is renamed over the old one, so a reader never sees part of a line. Content,
-permissions and symbolic links are kept; a new file has mode 0600 and a directory created for it 0700. Writers of this library
+permissions and symbolic links are kept; a new file has mode 0600 and a directory created for it 0700. A write follows a link only
+when it belongs to this user or root, and otherwise fails (Linux and macOS). Writers of this library
 are ordered by a `known_hosts.lock` file left beside it. `ssh` takes no lock: what it appends during a rewrite is carried over,
 except in the instant between the last check and the rename. Devices such as `/dev/null` are not written. New lines are
 `name keytype key`, with the name hashed on request.

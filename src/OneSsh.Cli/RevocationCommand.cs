@@ -17,12 +17,7 @@ internal static class RevocationCommand
         }
         else
         {
-            // Only a list, or an empty file, is written over: a key named by mistake stays.
-            if (File.Exists(path) && ToolFiles.Read(path) is { Length: > 0 } old && !old.AsSpan().StartsWith("SSHKRL\n\0"u8))
-            {
-                throw new IOException($"{path} exists and is not a revocation list; it is left alone.");
-            }
-
+            ToolFiles.RequireReplaceable(path, IsListOrEmpty, Kind);
             builder = new SshKrlBuilder();
         }
 
@@ -42,8 +37,13 @@ internal static class RevocationCommand
             }
         }
 
-        ToolFiles.Replace(path, builder.Build().Encoded.Span);
+        ToolFiles.Replace(path, builder.Build().Encoded.Span, IsListOrEmpty, Kind);
     }
+
+    private const string Kind = "a revocation list";
+
+    // Only a list, or an empty file, is written over: a key named by mistake stays.
+    private static bool IsListOrEmpty(byte[] content) => content.Length == 0 || content.AsSpan().StartsWith("SSHKRL\n\0"u8);
 
     private static void Revoke(SshKrlBuilder builder, SshPublicKey? ca, string text, string where)
     {

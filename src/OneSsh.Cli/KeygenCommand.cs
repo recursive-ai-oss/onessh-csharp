@@ -127,10 +127,7 @@ internal static class KeygenCommand
             string output = stem + "-cert.pub";
 
             // A certificate may be signed again; nothing else is written over.
-            if (File.Exists(output) && !IsCertificate(output))
-            {
-                throw new IOException($"{output} exists and is not a certificate; it is left alone.");
-            }
+            ToolFiles.RequireReplaceable(output, IsCertificate, "a certificate");
 
             return (key, comment, output);
         }).ToList();
@@ -162,14 +159,14 @@ internal static class KeygenCommand
             }
 
             SshCertificate certificate = await builder.SignAsync(ca).ConfigureAwait(false);
-            ToolFiles.Replace(output, Encoding.UTF8.GetBytes(certificate.ToLine(comment) + "\n"));
+            ToolFiles.Replace(output, Encoding.UTF8.GetBytes(certificate.ToLine(comment) + "\n"), IsCertificate, "a certificate");
             Report.Note($"Signed {(host ? "host" : "user")} key {output}: id \"{keyId}\" serial {number}");
         }
     }
 
-    private static bool IsCertificate(string path)
+    private static bool IsCertificate(byte[] content)
     {
-        foreach ((_, string text) in ToolFiles.Lines(path))
+        foreach ((_, string text) in ToolFiles.Lines(content))
         {
             return ToolFiles.Parse(text) is { Certificate: not null };
         }

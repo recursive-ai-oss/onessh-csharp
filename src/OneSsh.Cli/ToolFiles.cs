@@ -27,9 +27,11 @@ internal static class ToolFiles
     }
 
     /// <summary>The lines that say something, trimmed, with their numbers.</summary>
-    public static IEnumerable<(int Number, string Text)> Lines(string path)
+    public static IEnumerable<(int Number, string Text)> Lines(string path) => Lines(Read(path));
+
+    public static IEnumerable<(int Number, string Text)> Lines(byte[] content)
     {
-        string[] lines = Encoding.UTF8.GetString(Read(path)).Split('\n');
+        string[] lines = Encoding.UTF8.GetString(content).Split('\n');
         for (int i = 0; i < lines.Length; i++)
         {
             string text = lines[i].Trim();
@@ -82,14 +84,26 @@ internal static class ToolFiles
         throw new FormatException($"{path} holds no public key.");
     }
 
-    /// <summary>Puts a file in place whole: written beside the target and renamed over it, so that a reader sees the old content or
-    /// the new. A link is followed. A file that is there keeps its mode; a new one is readable by all (0644, less the umask), as
-    /// nothing written here is secret.</summary>
-    public static void Replace(string path, ReadOnlySpan<byte> content)
+    /// <summary>Throws when <paramref name="path"/> is a file that <paramref name="mayReplace"/> does not allow to be written over.
+    /// A link is not looked through, as writing replaces the link and leaves what it names alone.</summary>
+    public static void RequireReplaceable(string path, Func<byte[], bool> mayReplace, string kind)
     {
-        string target = new FileInfo(path) is { LinkTarget: not null } link
-            ? link.ResolveLinkTarget(returnFinalTarget: true)!.FullName
-            : Path.GetFullPath(path);
+        if (new FileInfo(path).LinkTarget is null && File.Exists(path) && !mayReplace(Read(path)))
+        {
+            throw new IOException($"{path} exists and is not {kind}; it is left alone.");
+        }
+    }
+
+    /// <summary>Puts a file in place whole: written beside the path and renamed over it, so that a reader sees the old content or
+    /// the new. Nothing is ever written through a link: the link itself gives way to the file. A file that is there is judged by
+    /// <paramref name="mayReplace"/> just before, and keeps its mode; a new one is readable by all (0644, less the umask), as
+    /// nothing written here is secret.</summary>
+    public static void Replace(string path, ReadOnlySpan<byte> content, Func<byte[], bool> mayReplace, string kind)
+    {
+        string target = Path.GetFullPath(path);
+        bool link = new FileInfo(target).LinkTarget is not null;
+        bool there = link || File.Exists(target);
+        RequireReplaceable(target, mayReplace, kind);
         string temporary = $"{target}.{Path.GetRandomFileName()}.tmp";
         var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
         if (!OperatingSystem.IsWindows())
@@ -102,7 +116,7 @@ internal static class ToolFiles
             using (var stream = new FileStream(temporary, options))
             {
                 stream.Write(content);
-                if (!OperatingSystem.IsWindows() && File.Exists(target))
+                if (!OperatingSystem.IsWindows() && there && !link)
                 {
                     File.SetUnixFileMode(stream.SafeFileHandle, File.GetUnixFileMode(target));
                 }
@@ -110,11 +124,17 @@ internal static class ToolFiles
                 stream.Flush(flushToDisk: true);
             }
 
-            File.Move(temporary, target, overwrite: true);
+            // What has appeared since nothing was there is not written over.
+            File.Move(temporary, target, overwrite: there);
         }
         finally
         {
             File.Delete(temporary);
+        }
+
+        if (link)
+        {
+            Report.Warning($"{path} was a link. It is a file of its own now; what the link named is unchanged.");
         }
     }
 }

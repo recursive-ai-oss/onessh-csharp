@@ -19,6 +19,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
   revocation lists) are followed.
 - Server: `SshAuthenticators.RevokedKeys` and `onessh serve --revoked-keys` refuse the keys and certificates that a key
   revocation list or a list of keys revokes.
+- Client: `known_hosts` is written through a symbolic link only when the link belongs to the user or root.
+- `onessh keygen` writes a file of its own where a link stood, and never through it.
 - `onessh keygen` signs and shows user and host certificates, and makes, updates, shows and asks key revocation lists.
 - Errors for an RSA key refused by a server that knows only SHA-1, and for a browser with nothing to offer, say why.
 - PEM private keys (PKCS #1, PKCS #8, SEC 1, encrypted too) wherever a key file is read.

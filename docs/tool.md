@@ -115,7 +115,8 @@ serial number, or by key ID when it has none), or one of `serial: n[-m]`, `id: n
 **Asking.** `-Q` prints `REVOKED` or `ok` for each key and certificate, with status 1 if any is revoked and 255 on an error.
 `-l` shows the list. A signature on a list is not checked.
 
-Files are written whole, beside the target and renamed over it; a new one is readable by all and writable by its owner, since
+Files are written whole, beside the path and renamed over it. A link at that path is replaced by the file, with a warning,
+and what it named is left alone; a new one is readable by all and writable by its owner, since
 neither a certificate nor a list is secret. No private key is ever written or printed.
 
 Unlike `ssh-keygen`: `-n` is required; `-z +n`, and signing with a key in an agent (`-U`) or a token (`-D`), are not offered

@@ -156,6 +156,44 @@ public sealed class ToolKeygenTests : IDisposable
         Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
     }
 
+    [Fact]
+    public async Task ALinkIsReplacedAndWhatItNamesIsLeftAlone()
+    {
+        SshdFixture.KeyGen("-t", "ed25519", "-N", "test passphrase", "-C", "test ca key", "-f", PathOf("locked"));
+        string victim = File.ReadAllText(PathOf("other"));
+
+        // The link appears while the passphrase is being asked for: after the output was looked at, before it is written.
+        File.WriteAllText(PathOf("ask"), $"#!/bin/sh\nln -s '{PathOf("other")}' '{PathOf("user-cert.pub")}'\necho 'test passphrase'\n");
+        SetMode(PathOf("ask"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        (string host, string tool) = ToolRig.Executable();
+        await Succeeds(Run("/usr/bin/env", $"SSH_ASKPASS={PathOf("ask")}", "SSH_ASKPASS_REQUIRE=force", host, tool, "keygen",
+            "-s", PathOf("locked"), "-I", "x", "-n", "alice", PathOf("user.pub")));
+
+        Assert.Equal(victim, File.ReadAllText(PathOf("other")));
+        Assert.Null(new FileInfo(PathOf("user-cert.pub")).LinkTarget);
+        Assert.StartsWith("ssh-ed25519-cert-v01@openssh.com ", File.ReadAllText(PathOf("user-cert.pub")), StringComparison.Ordinal);
+
+        // The same for a list, made or added to.
+        await Succeeds(Tool("-k", "-f", PathOf("list")));
+        byte[] list = File.ReadAllBytes(PathOf("list"));
+        foreach (string[] mode in new string[][] { ["-k"], ["-k", "-u"] })
+        {
+            File.Delete(PathOf("link"));
+            File.CreateSymbolicLink(PathOf("link"), PathOf("list"));
+            await Succeeds(Tool([.. mode, "-f", PathOf("link"), PathOf("other.pub")]));
+            Assert.Null(new FileInfo(PathOf("link")).LinkTarget);
+            Assert.Equal(list, File.ReadAllBytes(PathOf("list")));
+        }
+    }
+
+    private static void SetMode(string path, UnixFileMode mode)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(path, mode);
+        }
+    }
+
     private void Specification() => File.WriteAllText(PathOf("spec"),
         $"# test\nserial: 5\nserial: 0x10-0x20\nid: gone\nkey: {File.ReadAllText(PathOf("other.pub"))}"
         + $"sha256: {File.ReadAllText(PathOf("rsa.pub"))}sha1: {File.ReadAllText(PathOf("ecdsa.pub"))}");
