@@ -31,6 +31,9 @@ internal static class ServeCommand
           --gateway-ports           let those listeners be other than loopback
           --accept-env pattern      variables a client may set
 
+        --revoked-keys file refuses the keys and certificates that a key revocation list (or a list of public keys)
+        revokes. While the file cannot be read, no key logs in.
+
         "--permit-open", "--permit-listen" and "--accept-env" may be given more than once.
 
         """;
@@ -39,6 +42,7 @@ internal static class ServeCommand
     {
         string? keys = null;
         string? hostKeyPath = null;
+        string? revoked = null;
         var listen = new IPEndPoint(IPAddress.Loopback, DefaultPort);
         var policy = SshSessionPolicy.None;
         string? scpRoot = null;
@@ -58,6 +62,9 @@ internal static class ServeCommand
                     return 0;
                 case "--authorized-keys":
                     keys = Path.GetFullPath(Value());
+                    break;
+                case "--revoked-keys":
+                    revoked = revoked is null ? Path.GetFullPath(Value()) : throw new UsageException("--revoked-keys is given once.");
                     break;
                 case "--host-key":
                     hostKeyPath = Path.GetFullPath(Value());
@@ -138,6 +145,9 @@ internal static class ServeCommand
 
         var authenticator = new OwnUser(keys, Environment.UserName);
         authenticator.Check();
+        ISshAuthenticator checkedKeys = revoked is null
+            ? authenticator
+            : SshAuthenticators.RevokedKeys(revoked, authenticator, why => Report.Warning($"no key can log in: {why}"));
         hostKeyPath ??= DefaultHostKeyPath();
         SshHostKey hostKey = SshHostKey.LoadOrCreate(hostKeyPath);
 
@@ -153,13 +163,18 @@ internal static class ServeCommand
             {
                 Report.Warning($"--scp {scpRoot} lets clients change who may log in ({keys}).");
             }
+
+            if (!scpReadOnly && revoked is not null && Under(scpRoot, revoked))
+            {
+                Report.Warning($"--scp {scpRoot} lets clients change which keys are revoked ({revoked}).");
+            }
         }
         try
         {
             var server = new SshServerSettings
             {
                 HostKeys = [hostKey],
-                Authenticator = authenticator,
+                Authenticator = checkedKeys,
                 Policy = policy,
                 Audit = new AuditLog(),
             };

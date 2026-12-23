@@ -140,8 +140,7 @@ using `SshConfiguredClient`.
 These are an `SshConfigurationException` naming the keyword, because the calls cannot do them:
 
 - a `RemoteForward` with port 0;
-- `Tunnel`, `PubkeyAuthentication unbound`, `ProxyUseFdpass`, `RefuseConnection` and a key revocation list in
-  `RevokedHostKeys`;
+- `Tunnel`, `PubkeyAuthentication unbound`, `ProxyUseFdpass` and `RefuseConnection`;
 - a command for a destination with a `RemoteCommand`, `SessionType none`, and `SessionType subsystem` for a shell.
 
 `CanonicalizeHostname`, `KnownHostsCommand`, `CheckHostIP`, `ChannelTimeout`, `BindInterface`, `LocalCommand` and the session

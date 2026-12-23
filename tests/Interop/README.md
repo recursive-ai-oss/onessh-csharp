@@ -48,7 +48,7 @@ direction, and every feature with the default algorithms; a full product would a
 The `pkcs11` rows need SoftHSM2: `ONESSH_SOFTHSM` names its installation (`bin/softhsm2-util`, the module under `lib/`) and
 `SOFTHSM2_CONF`, set before the driver starts, a configuration with a token directory of its own. The `hostbased` rows need
 bubblewrap, which gives OpenSSH a private configuration directory for its trust and host key; run the driver outside any
-sandbox of your own, since bubblewrap does not nest. There are no rows for key revocation lists or FIDO keys: the library
+sandbox of your own, since bubblewrap does not nest. There are no rows for key revocation lists, which the unit tests check against OpenSSH, or for FIDO keys: the library
 does not have them yet.
 
 The `device` rows set OpenSSH 7.4 and Dropbear 2019.78 up as old network devices are: SHA-1 key exchange only, CBC only,

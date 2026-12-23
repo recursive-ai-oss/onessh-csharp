@@ -47,6 +47,27 @@ public class ToolServeTests
     }
 
     [Fact]
+    public async Task ServeRefusesRevokedKeys()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Runs a POSIX shell.");
+        await using ToolRig rig = await ToolRig.StartAsync();
+        rig.AddKey();
+        string revoked = rig.PathOf("revoked");
+        File.WriteAllText(revoked, "");
+
+        await using var server = await Served.StartAsync(
+            rig, ["serve", "--authorized-keys", rig.PathOf("authorized_keys"), "--listen", "127.0.0.1:0", "--exec", "--revoked-keys", revoked]);
+        await using (await server.ConnectAsync(Environment.UserName))
+        {
+        }
+
+        File.Copy(rig.PathOf("authorized_keys"), revoked, overwrite: true);
+        await Assert.ThrowsAsync<SshAuthenticationException>(() => server.ConnectAsync(Environment.UserName));
+        File.Delete(revoked);
+        await Assert.ThrowsAsync<SshAuthenticationException>(() => server.ConnectAsync(Environment.UserName));
+    }
+
+    [Fact]
     public async Task ServeLetsItsUsersKeyDoWhatIsGrantedAndNoMore()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Runs a POSIX shell.");

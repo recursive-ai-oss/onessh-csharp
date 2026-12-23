@@ -11,9 +11,10 @@ nothing that is not named.
 | `SshAuthenticators.AuthorizedKeys` | public keys and certificates listed by an `authorized_keys` file or per-user text; options apply |
 | `SshPasswordList` | passwords, kept as Argon2id verifiers (RFC 9106: 64 MiB, 3 passes, 4 lanes; at most 4 verifications at once) |
 | `SshAuthenticators.Password` | passwords the application checks |
-| `SshAuthenticators.CertificateAuthorities` | user certificates from trusted authorities, with an optional revocation check |
+| `SshAuthenticators.CertificateAuthorities` | user certificates from trusted authorities, with an optional revocation check of the application's |
 | `SshAuthenticators.Kerberos` | Kerberos tickets (`gssapi-with-mic`), by realm or by the application's mapping; see [authentication](authentication.md#kerberos) |
 | `SshAuthenticators.Any` | what any of several accepts |
+| `SshAuthenticators.RevokedKeys` | what another accepts, less the keys and certificates a file revokes ([below](#revoked-keys)) |
 
 - Refusing an unknown user of an `SshPasswordList` costs the same hash as refusing a wrong password. Every verifier of a list has
   the same parameters.
@@ -22,6 +23,25 @@ nothing that is not named.
 - In a chain of partial successes one credential counts once: a key however it is offered, and any other method once.
 - A security key must have seen its user touch it, unless the acceptance says otherwise (`AcceptWithoutTouch`,
   `no-touch-required`).
+
+## Revoked keys
+
+```csharp
+ISshAuthenticator users = SshAuthenticators.RevokedKeys(
+    "/etc/app/revoked", SshAuthenticators.AuthorizedKeys("/etc/app/authorized_keys"), unreadable: logger.Warn);
+```
+
+This is `RevokedKeys` of sshd_config(5). The file is a key revocation list (KRL) or public keys, one a line
+([certificates.md](certificates.md)). It applies to public key, certificate and host-based logins, before the wrapped
+authenticator is asked; other methods pass through. A certificate is refused when its key, its authority's key or, by a KRL, its
+serial number or key ID is revoked.
+
+- While the file is missing, unreadable, over 32 MiB, has a line that is not a key or is a KRL that is not wholly understood,
+  every such login is refused, listed or not, as `sshd` does (observed against OpenSSH 10.6). An empty file revokes nothing.
+  `unreadable` is told why.
+- The file is opened for every attempt and read again only when its modification time or size has changed. Replace it by renaming
+  a new file over it: a list written in place can be read half written.
+- Sessions already open are not ended.
 
 ## Key queries and the principal's own object
 

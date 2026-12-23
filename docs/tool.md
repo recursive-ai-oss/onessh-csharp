@@ -9,7 +9,7 @@ An option is either listed here and means what it means to OpenSSH, or is an err
 ## `onessh [options] [user@]host [command [argument ...]]`
 
 The destination is `[user@]host` or `ssh://[user@]host[:port]`. Options may come before or after it; the command starts at the
-next word, and everything from there is the command's. A first argument of `scp`, `keyscan` or `serve` names a subcommand; write
+next word, and everything from there is the command's. A first argument of `scp`, `keyscan`, `keygen` or `serve` names a subcommand; write
 `user@serve` for a host of that name.
 
 | Option | Meaning |
@@ -81,10 +81,50 @@ key was printed, else 1.
 - `scp` takes remote paths literally (no remote wildcards), does not copy between two servers, and shows no progress.
 - Encrypted keys in the older PEM formats are not asked about; add them to an ssh-agent or convert them.
 
+## `onessh keygen`
+
+The certificate and revocation list modes of `ssh-keygen`, with its letters ([certificates.md](certificates.md)). It makes no
+keys.
+
+```
+onessh keygen -s ca_key -I id -n principals [-h] [-V validity] [-z serial] [-O option] key.pub ...
+onessh keygen -L -f certificate
+onessh keygen -k -f krl [-u] [-s ca.pub] [-z version] [file ...]
+onessh keygen -Q [-l] -f krl [file ...]
+```
+
+**Signing** (`-s`) writes `key-cert.pub` beside each `key.pub`. An encrypted authority key is asked for like any passphrase
+([Questions](#questions)). A certificate that is there is replaced; anything else there is left alone and is an error.
+
+| Option | Meaning |
+|---|---|
+| `-I id` | The key ID, which servers log |
+| `-n names` | Principals, comma separated: user names, or host names with `-h`. Required |
+| `-h` | A host certificate |
+| `-z serial` | Serial number, 0 if not given |
+| `-V [from:]to` | Validity: `always`, `forever`, `-1h` (from), `+52w` or `+1h30m` (to), `YYYYMMDD[HHMM[SS]]` (local, or UTC with `Z`), `0x` seconds. A single value is the end. Without `-V`, for ever; with an end only, from a minute ago |
+| `-O option` | `clear`, `permit-*` and `no-*` for `X11-forwarding`, `agent-forwarding`, `port-forwarding`, `pty` and `user-rc`, `force-command=`, `source-address=`, `verify-required`, `no-touch-required`, `critical:name[=value]`, `extension:name[=value]`. A user certificate starts with the five permissions |
+
+**Showing** (`-L`) prints each certificate of a file; the status is 255 if a signature does not verify.
+
+**Revocation lists.** `-k` writes a new list, replacing one that is there; `-u` adds to it and raises its version. A file that
+is neither a list nor empty is never written over. Each input line is a public key (revoked in full), a certificate (revoked by
+serial number, or by key ID when it has none), or one of `serial: n[-m]`, `id: name` (both need `-s ca.pub`), `key:`, `sha1:` or
+`sha256:` followed by a public key, `hash: SHA256:...`. Nothing is written if any line is wrong.
+
+**Asking.** `-Q` prints `REVOKED` or `ok` for each key and certificate, with status 1 if any is revoked and 255 on an error.
+`-l` shows the list. A signature on a list is not checked.
+
+Files are written whole, beside the target and renamed over it; a new one is readable by all and writable by its owner, since
+neither a certificate nor a list is secret. No private key is ever written or printed.
+
+Unlike `ssh-keygen`: `-n` is required; `-z +n`, and signing with a key in an agent (`-U`) or a token (`-D`), are not offered
+(use the library, [certificates.md](certificates.md#from-code)).
+
 ## `onessh serve`
 
 ```
-onessh serve --authorized-keys file [grant ...] [--listen address[:port]] [--host-key file]
+onessh serve --authorized-keys file [grant ...] [--listen address[:port]] [--host-key file] [--revoked-keys file]
 ```
 
 A server for the account that starts it. It never switches users: a login under any other name is refused. Only public keys and
@@ -93,6 +133,8 @@ Linux and macOS it and every directory above it, up to the home directory (the r
 to root and be writable by nobody else, the group included; symbolic links are resolved first. This is checked at start and at
 every login, and the error names the path to `chown` or `chmod`.
 
+- **Revoked keys:** `--revoked-keys file` refuses what a KRL or a list of public keys revokes; while the file cannot be used, no
+  key logs in ([server.md](server.md#revoked-keys)).
 - **Address:** `127.0.0.1:2222` unless `--listen` says otherwise (`[::1]:22`, `0.0.0.0:2200`; port 0 picks a free one).
 - **Host key:** an Ed25519 key in `--host-key`, by default `onessh/ssh_host_ed25519_key` under `$XDG_CONFIG_HOME` or
   `~/.config` (`%LOCALAPPDATA%` on Windows). It is made on first use, readable by its owner only; one open to others is refused.

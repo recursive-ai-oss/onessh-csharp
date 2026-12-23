@@ -158,7 +158,6 @@ what concerns a session or a forwarding):
 |---|---|
 | `Tunnel` | unless `no` |
 | `PubkeyAuthentication` | `unbound` |
-| `RevokedHostKeys` | a key revocation list (KRL) |
 | `BindInterface` | an interface that does not exist or has no address, and a platform that cannot list them |
 | `RemoteForward` | port 0 from calls that cannot report the port; a path without a destination |
 | `LocalCommand` | with `PermitLocalCommand yes`, from `SshConfiguredClient` without `AppliesSessionSettings` |
@@ -236,10 +235,11 @@ whose address is checked. This is stricter than `ssh` in that no line is recorde
 
 ## Host keys and sockets
 
-- `RevokedHostKeys`: one or more lists of public keys, one a line, with `#` comments. A listed key is refused before anything
-  else is asked, and a certificate is refused for its own key and for its authority's. A file that is missing, unreadable or has
-  a line that is not a key refuses every host, as ssh does (observed against OpenSSH 10.6). Key revocation lists (KRL) are not
-  read: naming one is an error that says so.
+- `RevokedHostKeys`: one or more files, each a key revocation list (KRL) or a list of public keys, one a line, with `#`
+  comments. A revoked key is refused before anything else is asked. A host certificate is refused for its own key, its
+  authority's key, or, by a KRL, its serial number or key ID. A file that is missing, unreadable, over 32 MiB, has a line that
+  is not a key or is a KRL that is not wholly understood refuses every host, as ssh does (observed against OpenSSH 10.6).
+  A signature on a KRL is not checked.
 - `HostKeyAlias` is the whole name looked up and written, without a port (observed).
 - `RequiredRSASize` raises the floor of 1024 bits for the server's key and the user's.
 - `StreamLocalBindMask` and `StreamLocalBindUnlink` apply to a `LocalForward` that listens on a Unix socket: its mode is 0777

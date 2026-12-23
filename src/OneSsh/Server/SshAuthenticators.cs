@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Net;
 using System.Text;
+using System.Threading;
 using RecursiveAI.OneCrypto.Wire.Ssh;
 using Gss = RecursiveAI.OneSsh.Gssapi.Kerberos;
 
@@ -81,7 +82,8 @@ public static class SshAuthenticators
     public static ISshAuthenticator CertificateAuthorities(params SshPublicKey[] trustedAuthorities) =>
         CertificateAuthorities(trustedAuthorities, isRevoked: null);
 
-    /// <summary>The same with a revocation check, for example against a key revocation list.</summary>
+    /// <summary>The same with a revocation check of the application's own. For a key revocation list file use
+    /// <see cref="RevokedKeys"/>, which also covers the other authenticators.</summary>
     /// <param name="trustedAuthorities">The authorities.</param>
     /// <param name="isRevoked">Called for a certificate from a trusted authority; true refuses it. An exception refuses it too.</param>
     public static ISshAuthenticator CertificateAuthorities(IEnumerable<SshPublicKey> trustedAuthorities, Func<SshCertificate, bool>? isRevoked)
@@ -132,6 +134,24 @@ public static class SshAuthenticators
         ArgumentNullException.ThrowIfNull(authorize);
         Gss.EnsureAvailable();
         return new KerberosAuthenticator(authorize);
+    }
+
+    /// <summary>Refuses the keys and certificates that a file revokes, before <paramref name="authenticator"/> sees them: what
+    /// <c>RevokedKeys</c> (sshd_config(5)) does. It applies to public key, certificate and host-based logins, whoever checks
+    /// them; other methods pass through untouched. The file is a key revocation list (KRL) or public keys, one a line. A
+    /// certificate is refused when its key, its authority's key, its serial number or its key ID is revoked.</summary>
+    /// <remarks>While the file is missing, cannot be read, is over 32 MiB or is not wholly understood, every such login is
+    /// refused. It is opened for every attempt and read again only when it has changed; replace it by renaming a new file over
+    /// it, so that no attempt sees half a list. Sessions already open are not ended.</remarks>
+    /// <param name="path">The file, used as written.</param>
+    /// <param name="authenticator">Who decides about keys that are not revoked.</param>
+    /// <param name="unreadable">Told why the file cannot be used: once when this is called, if it already cannot, and then each
+    /// time the reason changes.</param>
+    public static ISshAuthenticator RevokedKeys(string path, ISshAuthenticator authenticator, Action<string>? unreadable = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        ArgumentNullException.ThrowIfNull(authenticator);
+        return new RevocationAuthenticator(path, authenticator, unreadable);
     }
 
     /// <summary>Offers the methods of all of them; the first that does not refuse an attempt decides it. An exception from one refuses
@@ -215,6 +235,58 @@ public static class SshAuthenticators
             }
 
             return ValueTask.FromResult(SshAuthenticationResult.Reject);
+        }
+    }
+
+    private sealed class RevocationAuthenticator : ISshAuthenticator
+    {
+        private readonly RevocationFile _file;
+        private readonly ISshAuthenticator _inner;
+        private readonly Action<string>? _unreadable;
+        private string? _reported;
+
+        public RevocationAuthenticator(string path, ISshAuthenticator inner, Action<string>? unreadable)
+        {
+            _file = new RevocationFile(path);
+            _inner = inner;
+            _unreadable = unreadable;
+            Load();
+        }
+
+        public ImmutableArray<string> Methods => _inner.Methods;
+
+        public ValueTask<SshAuthenticationResult> AuthenticateAsync(SshAuthenticationAttempt attempt, CancellationToken cancellationToken)
+        {
+            (SshPublicKey? key, SshCertificate? certificate) = attempt switch
+            {
+                SshPublicKeyAttempt offered => (offered.PublicKey, offered.Certificate),
+                SshHostBasedAttempt host => (host.HostKey, host.HostCertificate),
+                _ => (null, null),
+            };
+
+            return key is not null && (Load() is not { } list || list.Find(key, certificate) is not null)
+                ? ValueTask.FromResult(SshAuthenticationResult.Reject)
+                : _inner.AuthenticateAsync(attempt, cancellationToken);
+        }
+
+        private RevocationList? Load()
+        {
+            try
+            {
+                RevocationList list = _file.Load();
+                Volatile.Write(ref _reported, null);
+                return list;
+            }
+            catch (RevocationFileException e)
+            {
+                string why = e.Line > 0 ? $"{_file.Path}:{e.Line}: {e.Message}" : $"{_file.Path}: {e.Message}";
+                if (Interlocked.Exchange(ref _reported, why) != why)
+                {
+                    _unreadable?.Invoke(why);
+                }
+
+                return null;
+            }
         }
     }
 
