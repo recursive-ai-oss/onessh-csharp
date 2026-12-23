@@ -1,16 +1,27 @@
 name: ci
 
-# Build, test and pack (which runs package validation) on Linux x64, and the same plus the NativeAOT smoke app on Linux arm64.
+# Build, all tests and the NativeAOT smoke app on Linux (x64 and arm64), Windows and macOS; the packages are built on Linux x64.
+# On Linux the tests also run against a pinned OpenSSH and, on x64, a Kerberos realm of their own (tools/peers); without those they skip.
 #
-# Pushes to main and to ci-check/** (where a release commit is checked before it is tagged), and every pull request.
-# The linux-arm64 job runs on main, pull requests and manual runs; ci-check/** pushes skip it.
+# Everything runs on main, ci-check/** (where a release commit is checked before it is tagged), release/**, pull requests, by hand
+# and once a week. Other branches get the quick job only, and check/** none: those start one of the other workflows.
 on:
   push:
-    branches: [main, 'ci-check/**']
+    branches: ['**', '!check/**']
+    paths-ignore: [README.md, 'docs/**']
   pull_request:
+    paths-ignore: [README.md, 'docs/**']
+  workflow_dispatch:
+  schedule:
+    - cron: '23 4 * * 3'
 
 permissions:
   contents: read
+
+# A newer push replaces the run of an older one, except on main, where every commit keeps its own run.
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || 'latest' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
@@ -18,7 +29,10 @@ env:
 
 jobs:
   quick:
-    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'push' && github.ref != 'refs/heads/main'
+      && !startsWith(github.ref, 'refs/heads/ci-check/') && !startsWith(github.ref, 'refs/heads/release/')
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -26,7 +40,6 @@ jobs:
           persist-credentials: false
       # Build output goes outside the checkout; the runner context is only available inside steps.
       - name: Artifacts directory
-        shell: bash
         run: echo "ONESSH_ARTIFACTS=$RUNNER_TEMP/artifacts" >> "$GITHUB_ENV"
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
@@ -35,30 +48,70 @@ jobs:
         run: dotnet build OneSsh.slnx -c Release
       - name: Test
         run: dotnet test --solution OneSsh.slnx -c Release --no-build
-      - name: Pack
-        run: dotnet pack OneSsh.slnx -c Release --no-build -o "$RUNNER_TEMP/packages"
 
-  linux-arm64:
-    runs-on: ubuntu-24.04-arm
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
-    timeout-minutes: 30
+  test:
+    name: ${{ matrix.rid }}
+    if: >-
+      github.event_name != 'push' || github.ref == 'refs/heads/main'
+      || startsWith(github.ref, 'refs/heads/ci-check/') || startsWith(github.ref, 'refs/heads/release/')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: linux-x64, os: ubuntu-24.04 }
+          - { rid: linux-arm64, os: ubuntu-24.04-arm }
+          - { rid: win-x64, os: windows-latest }
+          - { rid: osx-arm64, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Artifacts directory
-        shell: bash
         run: echo "ONESSH_ARTIFACTS=$RUNNER_TEMP/artifacts" >> "$GITHUB_ENV"
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           global-json-file: global.json
       - name: Build
         run: dotnet build OneSsh.slnx -c Release
+
+      - name: Find built peers
+        if: runner.os == 'Linux'
+        id: peers
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/peers
+          key: peers-${{ matrix.rid }}-${{ hashFiles('tools/peers/openssh.sh', 'tools/peers/kerberos.sh', 'tools/peers/lib.sh') }}
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang zlib1g-dev
+      - name: Build the peers
+        if: runner.os == 'Linux' && steps.peers.outputs.cache-hit != 'true'
+        run: |
+          tools/peers/openssh.sh "$HOME/peers/openssh"
+          if [ '${{ matrix.rid }}' = linux-x64 ]; then tools/peers/kerberos.sh "$HOME/peers/kerberos"; fi
+      - name: Keep the peers
+        if: runner.os == 'Linux' && steps.peers.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/peers
+          key: ${{ steps.peers.outputs.cache-primary-key }}
+      - name: Use the peers
+        if: runner.os == 'Linux'
+        run: |
+          echo "ONESSH_OPENSSH=$HOME/peers/openssh" >> "$GITHUB_ENV"
+          if [ -d "$HOME/peers/kerberos" ]; then echo "ONESSH_KERBEROS=$HOME/peers/kerberos" >> "$GITHUB_ENV"; fi
+
       - name: Test
         run: dotnet test --solution OneSsh.slnx -c Release --no-build
-      - name: Native AOT toolchain
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang zlib1g-dev
-      - name: Publish AOT smoke app (warnings are errors)
-        run: dotnet publish tests/AotSmoke -c Release -r linux-arm64 -o "$RUNNER_TEMP/smoke" -warnaserror
-      - name: Run AOT smoke app
+      - name: Publish the NativeAOT smoke app (warnings are errors)
+        run: dotnet publish tests/AotSmoke -c Release -r ${{ matrix.rid }} -o "$RUNNER_TEMP/smoke" -warnaserror
+      - name: Run the NativeAOT smoke app
         run: '"$RUNNER_TEMP/smoke/OneSsh.AotSmoke"'
+      - name: Pack
+        if: matrix.rid == 'linux-x64'
+        run: dotnet pack OneSsh.slnx -c Release --no-build -o "$RUNNER_TEMP/packages"

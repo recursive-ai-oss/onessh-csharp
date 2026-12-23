@@ -13,7 +13,8 @@ Set `OneCryptoFeed` to build against a OneCrypto from a folder; the Android scri
 one. Each script prints one `PASS` or `FAIL` line per step and the algorithms that work on that system (each tried in a
 connection of its own), and exits non-zero on any failure. Logs stay in the scratch directory.
 
-The `mobile` workflow runs both against the published OneCrypto. It is started by hand.
+The `mobile` workflow runs both against the published OneCrypto. It is started by hand or by a push to the branch
+`check/mobile`.
 
 The apps read no `~/.ssh`: they use explicit settings and a `known_hosts` in their own folder. A phone starts no processes
 and has no console, so those calls throw `PlatformNotSupportedException`.
