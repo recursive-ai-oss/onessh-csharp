@@ -33,14 +33,14 @@
     <!-- To build against a OneCrypto that is not on nuget.org yet, set OneCryptoFeed (a property or an environment variable) to a folder
          holding its packages. That folder becomes a restore source, OneCryptoVersion picks the prerelease in it, and the switches for the
          pieces that prerelease has are turned on. Unset, the build uses the published package with every switch off. -->
-    <OneCryptoVersion Condition="'$(OneCryptoVersion)' == '' and '$(OneCryptoFeed)' == ''">1.0.1</OneCryptoVersion>
+    <OneCryptoVersion Condition="'$(OneCryptoVersion)' == '' and '$(OneCryptoFeed)' == ''">1.1.0</OneCryptoVersion>
     <OneCryptoVersion Condition="'$(OneCryptoVersion)' == ''">1.1.0-ssh.1</OneCryptoVersion>
     <RestoreAdditionalProjectSources Condition="'$(OneCryptoFeed)' != ''">$(RestoreAdditionalProjectSources);$(OneCryptoFeed)</RestoreAdditionalProjectSources>
-    <OneCryptoChaCha20Poly1305 Condition="'$(OneCryptoChaCha20Poly1305)' == '' and '$(OneCryptoFeed)' != ''">true</OneCryptoChaCha20Poly1305>
-    <OneCryptoAesCtr Condition="'$(OneCryptoAesCtr)' == '' and '$(OneCryptoFeed)' != ''">true</OneCryptoAesCtr>
-    <OneCryptoUmac Condition="'$(OneCryptoUmac)' == '' and '$(OneCryptoFeed)' != ''">true</OneCryptoUmac>
-    <OneCryptoFiniteFieldDh Condition="'$(OneCryptoFiniteFieldDh)' == '' and '$(OneCryptoFeed)' != ''">true</OneCryptoFiniteFieldDh>
-    <OneCryptoSntrup761 Condition="'$(OneCryptoSntrup761)' == '' and '$(OneCryptoFeed)' != ''">true</OneCryptoSntrup761>
+    <OneCryptoChaCha20Poly1305 Condition="'$(OneCryptoChaCha20Poly1305)' == ''">true</OneCryptoChaCha20Poly1305>
+    <OneCryptoAesCtr Condition="'$(OneCryptoAesCtr)' == ''">true</OneCryptoAesCtr>
+    <OneCryptoUmac Condition="'$(OneCryptoUmac)' == ''">true</OneCryptoUmac>
+    <OneCryptoFiniteFieldDh Condition="'$(OneCryptoFiniteFieldDh)' == ''">true</OneCryptoFiniteFieldDh>
+    <OneCryptoSntrup761 Condition="'$(OneCryptoSntrup761)' == ''">true</OneCryptoSntrup761>
   </PropertyGroup>
 
   <PropertyGroup Label="OneCrypto pieces">
