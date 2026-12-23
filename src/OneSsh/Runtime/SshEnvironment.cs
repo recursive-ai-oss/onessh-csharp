@@ -15,6 +15,8 @@ using RecursiveAI.OneSsh.Client.Configuration;
 using RecursiveAI.OneSsh.Protocol.Authentication;
 using RecursiveAI.OneSsh.Terminal;
 
+using System.Text;
+
 namespace RecursiveAI.OneSsh.Runtime;
 
 /// <summary>What the one-line calls take from the user's ssh environment: who the user is, the ssh_config files and the identity
@@ -856,30 +858,37 @@ internal sealed class SshEnvironment(
                 }
                 else
                 {
-                    string text = File.ReadAllText(path);
-
-                    // IdentityFile may name a public key, to pick that key out of the agent.
-                    if (!text.Contains("PRIVATE KEY", StringComparison.Ordinal))
+                    // Read once, as bytes that are wiped: a private key never goes into a string.
+                    byte[] content = SshKeyFile.ReadAll(path);
+                    try
                     {
-                        own = ParseUserCertificate(text);
-                        publicKey = own?.PublicKey ?? ParsePublicKey(text);
-                        problem = publicKey is null ? $"{path} could not be used as a key." : null;
-                    }
-                    else if (IsOpenToOthers(path))
-                    {
-                        // ssh leaves out a private key that others can read or change.
-                        problem = $"{path} was not used because others have access to it; chmod 600 it.";
-                    }
-                    else
-                    {
-                        using KeyFile parsed = ReadKeyFile(path);
-                        encrypted = parsed.IsEncrypted;
-                        publicKey = parsed.PublicKey;
-                        if (!encrypted)
+                        // IdentityFile may name a public key, to pick that key out of the agent.
+                        if (PublicText(content) is { } text)
                         {
-                            signer = parsed.Open(default);
-                            publicKey = SshPublicKey.FromPublicKeyInfo(signer.PublicKey);
+                            own = ParseUserCertificate(text);
+                            publicKey = own?.PublicKey ?? ParsePublicKey(text);
+                            problem = publicKey is null ? $"{path} could not be used as a key." : null;
                         }
+                        else if (IsOpenToOthers(path))
+                        {
+                            // ssh leaves out a private key that others can read or change.
+                            problem = $"{path} was not used because others have access to it; chmod 600 it.";
+                        }
+                        else
+                        {
+                            using KeyFile parsed = KeyFile.Parse(content);
+                            encrypted = parsed.IsEncrypted;
+                            publicKey = parsed.PublicKey;
+                            if (!encrypted)
+                            {
+                                signer = parsed.Open(default);
+                                publicKey = SshPublicKey.FromPublicKeyInfo(signer.PublicKey);
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        CryptographicOperations.ZeroMemory(content);
                     }
                 }
             }
@@ -901,6 +910,22 @@ internal sealed class SshEnvironment(
         }
 
         return result;
+    }
+
+    // The text of a file that holds no private key, or null. It may be in UTF-16, as a redirect in PowerShell writes it.
+    private static string? PublicText(byte[] content)
+    {
+        Encoding encoding = content is [0xff, 0xfe, ..] ? Encoding.Unicode
+            : content is [0xfe, 0xff, ..] ? Encoding.BigEndianUnicode : Encoding.UTF8;
+        char[] text = encoding.GetChars(content);
+        try
+        {
+            return text.AsSpan().IndexOf("PRIVATE KEY") >= 0 ? null : new string(text).TrimStart('\uFEFF');
+        }
+        finally
+        {
+            Array.Clear(text);
+        }
     }
 
     private static KeyFile ReadKeyFile(string path)

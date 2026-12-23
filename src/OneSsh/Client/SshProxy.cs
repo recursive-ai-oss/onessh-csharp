@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Buffers.Text;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -9,7 +10,8 @@ namespace RecursiveAI.OneSsh.Client;
 
 /// <summary>A SOCKS5, SOCKS4a or HTTP CONNECT proxy to reach a server through: <see cref="To"/> gives what
 /// <see cref="SshClientSettings.OpenTransport"/> takes. Host names go to the proxy unresolved. A proxy sees only SSH's encrypted
-/// bytes, but a proxy login is sent to it in the clear.</summary>
+/// bytes, but a proxy login is sent to it in the clear. A password is taken as a string, which stays in memory as long as the
+/// runtime keeps it; this class holds and sends its own copies as bytes.</summary>
 /// <remarks>Opening throws <see cref="SshProxyException"/> when the proxy refuses or misbehaves and
 /// <see cref="SocketException"/> when it cannot be reached; <see cref="SshClientSettings.ConnectTimeout"/> bounds the whole.
 /// </remarks>
@@ -239,15 +241,15 @@ public sealed class SshProxy
     private async Task HttpAsync(Stream stream, string host, int port, CancellationToken cancellationToken)
     {
         string authority = host.Contains(':', StringComparison.Ordinal) ? $"[{host}]:{port}" : $"{host}:{port}";
-        var head = new StringBuilder($"CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n");
-        if (_userName is not null)
+        byte[] request = ConnectRequest(authority);
+        try
         {
-            byte[] pair = [.. _userName, (byte)':', .. _password!];
-            head.Append("Proxy-Authorization: Basic ").Append(Convert.ToBase64String(pair)).Append("\r\n");
-            CryptographicOperations.ZeroMemory(pair);
+            await stream.WriteAsync(request, cancellationToken).ConfigureAwait(false);
         }
-
-        await stream.WriteAsync(Encoding.ASCII.GetBytes(head.Append("\r\n").ToString()), cancellationToken).ConfigureAwait(false);
+        finally
+        {
+            CryptographicOperations.ZeroMemory(request);
+        }
 
         // One byte at a time, so that nothing of what follows the headers is taken.
         var answer = new byte[MaxHttpHeadBytes];
@@ -281,6 +283,27 @@ public sealed class SshProxy
                 ? _userName is null ? "asks for a login; give SshProxy.HttpConnect a user name and password" : "refused the user name and password"
                 : $"did not connect to {authority}: status {code}", code);
         }
+    }
+
+    // Built as bytes, so that the login is never in a string, which could not be wiped.
+    private byte[] ConnectRequest(string authority)
+    {
+        byte[] head = Encoding.ASCII.GetBytes($"CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n");
+        if (_userName is null)
+        {
+            return [.. head, .. "\r\n"u8];
+        }
+
+        byte[] pair = [.. _userName, (byte)':', .. _password!];
+        ReadOnlySpan<byte> field = "Proxy-Authorization: Basic "u8;
+        var request = new byte[head.Length + field.Length + Base64.GetMaxEncodedToUtf8Length(pair.Length) + 4];
+        head.CopyTo(request, 0);
+        field.CopyTo(request.AsSpan(head.Length));
+        int at = head.Length + field.Length;
+        Base64.EncodeToUtf8(pair, request.AsSpan(at), out _, out int written);
+        "\r\n\r\n"u8.CopyTo(request.AsSpan(at + written));
+        CryptographicOperations.ZeroMemory(pair);
+        return request;
     }
 
     private static async Task<byte[]> ReadAsync(Stream stream, int count, CancellationToken cancellationToken)

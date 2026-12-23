@@ -126,6 +126,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
   pins as that address, and a host that reads as an address with a made-up `%` scope is refused.
 - The errors for a revoked host key and a refused host certificate, in the library and `onessh`, no longer suggest removing
   an entry. `SshHostKeyMismatchException.CertificateProblem` says why a certificate was refused.
+- Private key files are read once, as bytes that are wiped, and an HTTP proxy login is no longer put into a string.
 - Client: on iOS the one-line calls no longer read `/etc/ssh`, which in a simulator was the Mac's own.
 - `KnownHostsCommand`'s `%H` refuses the names a command may not be given.
 - Windows: host and user names that could turn into quotes in a command, or leave a directory in a file path, are refused;
