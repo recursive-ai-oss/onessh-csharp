@@ -16,6 +16,9 @@
   <Folder Name="/fuzz/">
     <Project Path="fuzz/OneSsh.Fuzz/OneSsh.Fuzz.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/timing/OneSsh.Timing.csproj" />
+  </Folder>
   <Folder Name="/bench/">
     <Project Path="bench/OneSsh.Benchmarks/OneSsh.Benchmarks.csproj" />
   </Folder>

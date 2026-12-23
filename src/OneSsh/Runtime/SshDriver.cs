@@ -1,3 +1,4 @@
+using System.Buffers;
 using RecursiveAI.OneSsh.Protocol;
 
 namespace RecursiveAI.OneSsh.Runtime;
@@ -433,7 +434,9 @@ internal sealed class SshDriver : IAsyncDisposable
 
     private async Task PumpAsync()
     {
-        byte[] buffer = new byte[ReadBufferSize];
+        // Pooled, because two 64 KiB arrays were most of what a connection allocated. Only the peer's bytes as they came off the
+        // wire pass through it (nothing secret: decryption happens in the engine's own buffer).
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(ReadBufferSize);
         Task<int>? read = null;
         bool endOfStream = false;
         while (true)
@@ -491,6 +494,12 @@ internal sealed class SshDriver : IAsyncDisposable
         // The disconnect may have come from a command or the timer after the last drain.
         await DrainEventsAsync().ConfigureAwait(false);
         _ = read?.ContinueWith(static t => _ = t.Exception, TaskScheduler.Default);
+
+        // A buffer goes back only when no read can still write into it: one that is pending or failed keeps it.
+        if (read is null && _transportError is null)
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     /// <summary>Reads once. A failing transport is the end of the stream; the error is kept for the report.</summary>
@@ -498,7 +507,7 @@ internal sealed class SshDriver : IAsyncDisposable
     {
         try
         {
-            return await _transport.ReadAsync(buffer, _io.Token).ConfigureAwait(false);
+            return await _transport.ReadAsync(buffer.AsMemory(0, ReadBufferSize), _io.Token).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -619,7 +628,8 @@ internal sealed class SshDriver : IAsyncDisposable
 
     private async Task WriteLoopAsync()
     {
-        byte[] buffer = new byte[WriteChunkSize];
+        // Pooled like the reader's; it holds only what goes on the wire. A write that throws keeps it.
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(WriteChunkSize);
         try
         {
             while (true)
@@ -630,14 +640,14 @@ internal sealed class SshDriver : IAsyncDisposable
                 {
                     if (_engineDisposed)
                     {
-                        return;
+                        break;
                     }
 
-                    count = Math.Min(_engine.Output.Length, buffer.Length);
+                    count = Math.Min(_engine.Output.Length, WriteChunkSize);
                     _engine.Output.Span[..count].CopyTo(buffer);
                     if (count == 0 && _stopWriter)
                     {
-                        return;
+                        break;
                     }
 
                     _writeSignal.Reset();
@@ -657,7 +667,7 @@ internal sealed class SshDriver : IAsyncDisposable
                     // A write abandoned at teardown can finish after the engine is gone.
                     if (_engineDisposed)
                     {
-                        return;
+                        break;
                     }
 
                     // Consumed only now, so the engine's buffer limit covers bytes still being written.
@@ -670,6 +680,8 @@ internal sealed class SshDriver : IAsyncDisposable
                     }
                 }
             }
+
+            ArrayPool<byte>.Shared.Return(buffer);
         }
         catch (Exception ex) when (!_io.IsCancellationRequested)
         {

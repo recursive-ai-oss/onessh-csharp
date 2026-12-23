@@ -113,6 +113,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- Less memory is allocated for each connection, each command and each block of data moved.
 - Server: after refusing a shell or command, the session channel is closed, so that clients which ignore the refusal end
   instead of waiting for ever. The client still reports the refusal as before.
 - An algorithm negotiation error names everything that is missing at once, and adds to settings you changed instead of telling

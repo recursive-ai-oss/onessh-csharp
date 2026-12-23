@@ -731,7 +731,9 @@ public sealed partial class SshConnection : IAsyncDisposable
             {
                 // An empty read waits for data, so an idle stream holds no buffer.
                 await stream.ReadAsync(Memory<byte>.Empty, stop.Token).ConfigureAwait(false);
-                int count = await stream.ReadAsync(collected.GetMemory(4096), stop.Token).ConfigureAwait(false);
+                // The empty read above also returns at the end, so a stream that says nothing must not cost a full block.
+                Memory<byte> room = collected.GetMemory(collected.WrittenCount == 0 ? 256 : 4096);
+                int count = await stream.ReadAsync(room, stop.Token).ConfigureAwait(false);
                 if (count == 0)
                 {
                     return collected.WrittenMemory;

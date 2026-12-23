@@ -12,6 +12,9 @@ internal sealed class ByteQueue : IDisposable
 
     public int Length => _end - _start;
 
+    /// <summary>The size of the buffer behind the queue.</summary>
+    internal int Capacity => _buffer.Length;
+
     public ReadOnlyMemory<byte> Written => _buffer.AsMemory(_start, Length);
 
     /// <summary>The unconsumed bytes, for processing in place.</summary>
@@ -52,7 +55,10 @@ internal sealed class ByteQueue : IDisposable
     private void MakeRoom(int count)
     {
         int length = Length;
-        byte[] target = length + count <= _buffer.Length ? _buffer : new byte[Math.Max(Math.Max(_buffer.Length * 2, length + count), 4096)];
+        // Sliding the unread bytes to the front pays off only while they leave a good part of the buffer free. A backlog that nearly
+        // fills it would otherwise be copied again for every few bytes appended.
+        bool slide = length + count <= _buffer.Length && length <= _buffer.Length - (_buffer.Length / 4);
+        byte[] target = slide ? _buffer : new byte[Math.Max(Math.Max(_buffer.Length * 2, length + count), 4096)];
         _buffer.AsSpan(_start, length).CopyTo(target);
         if (target != _buffer)
         {

@@ -109,7 +109,7 @@ internal sealed class DriverChannel
 
                     _driver.TellTime();
                     int sent = 0;
-                    if (!TryCommand(engine => sent = engine.SendData(Id, data.Span[..Math.Min(data.Length, SendSlice)], extendedDataType)))
+                    if (!TrySend(data.Span[..Math.Min(data.Length, SendSlice)], extendedDataType, out sent))
                     {
                         throw new IOException("The SSH channel is closed.");
                     }
@@ -184,10 +184,45 @@ internal sealed class DriverChannel
     /// engine counts unread bytes against the connection until they are consumed.</summary>
     public void Credit(int count)
     {
-        if (count > 0 && !_closeRequested)
+        // No delegate here or in TrySend: both run for every packet, and a closure would allocate each time.
+        if (count <= 0 || _closeRequested || _driver.Engine.Phase == SshEnginePhase.Closed)
         {
-            TryCommand(engine => engine.ConsumeData(Id, count));
+            return;
         }
+
+        try
+        {
+            _driver.Engine.ConsumeData(Id, count);
+        }
+        catch (InvalidOperationException)
+        {
+            // As in TryCommand.
+            return;
+        }
+
+        _driver.AfterEngineCall();
+    }
+
+    private bool TrySend(ReadOnlySpan<byte> data, uint? extendedDataType, out int sent)
+    {
+        sent = 0;
+        if (_driver.Engine.Phase == SshEnginePhase.Closed)
+        {
+            return false;
+        }
+
+        try
+        {
+            sent = _driver.Engine.SendData(Id, data, extendedDataType);
+        }
+        catch (InvalidOperationException)
+        {
+            // As in TryCommand.
+            return false;
+        }
+
+        _driver.AfterEngineCall();
+        return true;
     }
 
     // The methods below are called by the driver under Gate.
