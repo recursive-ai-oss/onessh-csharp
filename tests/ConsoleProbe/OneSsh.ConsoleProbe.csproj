@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A small program the terminal tests run on a pseudo-terminal, where SshConsole has a real console to work on. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>$(LibName).ConsoleProbe</RootNamespace>
+    <AssemblyName>$(LibName).ConsoleProbe</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/OneSsh/OneSsh.csproj" />
+  </ItemGroup>
+
+</Project>

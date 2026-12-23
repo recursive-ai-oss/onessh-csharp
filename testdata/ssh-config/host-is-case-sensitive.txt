@@ -1,0 +1,11 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+H1
+=== file .ssh/config
+Host H1
+ Port 5
+Host h1
+ User u
+=== ssh -G
+host H1
+port 5

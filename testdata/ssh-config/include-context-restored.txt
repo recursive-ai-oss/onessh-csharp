@@ -1,0 +1,13 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+Host h1
+ Include f
+ Port 7
+=== file .ssh/f
+User i
+Host zz
+=== ssh -G
+port 7
+user i

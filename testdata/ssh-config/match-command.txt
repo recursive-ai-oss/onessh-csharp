@@ -1,0 +1,10 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1 ls -l
+=== file .ssh/config
+Match command "ls*" sessiontype exec
+ Port 5
+Match command ""
+ User no
+=== ssh -G
+port 5

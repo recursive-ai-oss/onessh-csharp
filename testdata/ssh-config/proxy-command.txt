@@ -1,0 +1,8 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+ProxyCommand=nc  "%h"  %p # x
+ProxyJump j1
+=== ssh -G
+proxycommand nc  "%h"  %p # x

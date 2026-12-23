@@ -1,0 +1,16 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+IdentityFile ~/a_%h
+IdentityFile b
+IdentityFile ~/a_%h
+CertificateFile c%r
+CertificateFile c%r
+Host *
+ IdentityFile ${FOO}/d
+=== ssh -G
+certificatefile c%r
+identityfile ~/a_%h
+identityfile b
+identityfile ${FOO}/d

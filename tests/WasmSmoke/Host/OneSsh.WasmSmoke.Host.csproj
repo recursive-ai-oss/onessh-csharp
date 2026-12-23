@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Test code only: serves the published browser app on loopback, relays its WebSockets to an sshd and a OneSsh server it
+       starts, and runs a headless browser against them. It is not a proxy to use for anything else. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>$(LibName).WasmSmoke.Host</RootNamespace>
+    <AssemblyName>$(LibName).WasmSmoke.Host</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../../src/OneSsh/OneSsh.csproj" />
+  </ItemGroup>
+
+</Project>

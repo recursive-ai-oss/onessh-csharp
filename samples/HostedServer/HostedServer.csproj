@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The generic host comes with the ASP.NET Core shared framework; in your own project, the Microsoft.Extensions.Hosting package
+       does as well. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../src/OneSsh/OneSsh.csproj" />
+    <ProjectReference Include="../../src/OneSsh.Hosting/OneSsh.Hosting.csproj" />
+  </ItemGroup>
+
+</Project>

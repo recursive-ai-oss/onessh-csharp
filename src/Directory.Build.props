@@ -1,0 +1,34 @@
+<Project>
+
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup Label="Packages">
+    <AssemblyName>$(PackagePrefix)$(MSBuildProjectName)</AssemblyName>
+    <RootNamespace>$(PackagePrefix)$(MSBuildProjectName)</RootNamespace>
+    <PackageId>$(PackagePrefix)$(MSBuildProjectName)</PackageId>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsTrimmable>true</IsTrimmable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageReadmeFile>PACKAGE.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageTags>ssh;sftp;scp;ssh-client;ssh-server;terminal;port-forwarding;post-quantum;nativeaot;sshnet;alternative</PackageTags>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup Label="Packed files">
+    <None Include="$(MSBuildThisFileDirectory)../PACKAGE.md;$(MSBuildThisFileDirectory)../assets/icon.png;$(MSBuildThisFileDirectory)../LICENSE-MIT;$(MSBuildThisFileDirectory)../LICENSE-APACHE;$(MSBuildThisFileDirectory)../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup Label="Global usings">
+    <Using Include="System" />
+    <Using Include="System.Collections.Generic" />
+    <Using Include="System.IO" />
+    <Using Include="System.Threading" />
+    <Using Include="System.Threading.Tasks" />
+  </ItemGroup>
+
+</Project>

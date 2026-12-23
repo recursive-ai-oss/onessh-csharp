@@ -1,0 +1,10 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+LocalForward 1 a:2
+RemoteForward 3
+DynamicForward 4
+ClearAllForwardings yes
+=== ssh -G
+clearallforwardings yes

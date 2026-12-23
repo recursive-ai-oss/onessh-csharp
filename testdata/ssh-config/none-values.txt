@@ -1,0 +1,8 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+LocalCommand none
+KnownHostsCommand none
+ChannelTimeout none
+=== ssh -G

@@ -1,0 +1,20 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+Protocol 1
+Cipher foo
+UseRoaming yes
+KeepAlive no
+ChallengeResponseAuthentication no
+DSAAuthentication no
+SmartcardDevice /x
+IdentityFile2 /y
+PubkeyAcceptedKeyTypes ssh-ed25519
+=== ssh -G
+identityfile /y
+kbdinteractiveauthentication no
+pkcs11provider /x
+pubkeyacceptedalgorithms ssh-ed25519
+pubkeyauthentication false
+tcpkeepalive false

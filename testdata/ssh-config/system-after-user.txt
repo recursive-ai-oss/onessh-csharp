@@ -1,0 +1,24 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+Host zz
+=== file .ssh/x
+BatchMode yes
+=== file etc:more
+IdentitiesOnly yes
+=== file etc:ssh_config
+Port 31
+User sys
+SendEnv LANG LC_*
+HashKnownHosts yes
+Include more
+Include ${HOME}/.ssh/x
+=== ssh -G
+port 31
+batchmode yes
+hashknownhosts yes
+identitiesonly yes
+sendenv LANG
+sendenv LC_*
+user sys

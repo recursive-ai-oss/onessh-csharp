@@ -1,0 +1,15 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+SendEnv A B*
+SendEnv C -B*
+SendEnv A
+SetEnv A=%h${FOO}%% A=2 B=
+SetEnv D=4
+=== ssh -G
+sendenv A
+sendenv C
+sendenv A
+setenv A=h1bar%
+setenv B=

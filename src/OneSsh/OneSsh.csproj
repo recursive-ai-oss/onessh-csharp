@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>An SSH client and server for .NET. Run commands, open shells, forward ports and copy files with the ssh configuration, keys and known_hosts you already have, or put an SSH server inside your own application. Managed code with no native libraries.</Description>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- Needed by the LibraryImport generator for the terminal backends. Unsafe code appears only under Terminal/; a test checks it. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="RecursiveAI.OneCrypto" />
+    <PackageReference Include="RecursiveAI.OneCrypto.Keys" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="$(LibName).Tests" />
+    <InternalsVisibleTo Include="$(PackagePrefix)$(LibName).ConsoleProbe" />
+    <InternalsVisibleTo Include="$(LibName).ConsoleProbe" />
+    <InternalsVisibleTo Include="$(LibName).Fuzz" />
+    <InternalsVisibleTo Include="$(LibName).Benchmarks" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,10 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+UserKnownHostsFile ~/k_%h %d/k2 ${HOME}/k_%r_%p ~alice/k %% $X
+GlobalKnownHostsFile /g ~/g %h
+=== ssh -G
+globalknownhostsfile /g ~/g %h
+updatehostkeys false
+userknownhostsfile /fixture/home/k_h1 /fixture/home/k2 /fixture/home/k_tester_22 /fixture/alice/k % $X

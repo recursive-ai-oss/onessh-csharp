@@ -1,0 +1,29 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+BatchMode yes
+ExitOnForwardFailure yes
+ForwardAgent yes
+ForwardX11 yes
+ForwardX11Trusted yes
+GatewayPorts yes
+HashKnownHosts yes
+HostbasedAuthentication yes
+IdentitiesOnly yes
+StdinNull yes
+StreamLocalBindUnlink yes
+Compression yes
+=== ssh -G
+batchmode yes
+compression yes
+exitonforwardfailure yes
+forwardagent yes
+forwardx11 yes
+forwardx11trusted yes
+gatewayports yes
+hashknownhosts yes
+hostbasedauthentication yes
+identitiesonly yes
+stdinnull yes
+streamlocalbindunlink yes

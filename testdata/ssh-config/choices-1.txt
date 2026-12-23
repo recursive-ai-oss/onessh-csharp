@@ -1,0 +1,19 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+StrictHostKeyChecking accept-new
+UpdateHostKeys ask
+RequestTTY force
+SessionType none
+PubkeyAuthentication unbound
+AddressFamily inet6
+TCPKeepAlive all
+=== ssh -G
+addressfamily inet6
+pubkeyauthentication unbound
+requesttty force
+sessiontype none
+stricthostkeychecking accept-new
+tcpkeepalive all
+updatehostkeys ask

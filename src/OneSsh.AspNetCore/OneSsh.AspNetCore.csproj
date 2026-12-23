@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Serves SSH connections from Kestrel, through a ConnectionHandler over a OneSsh server.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../OneSsh/OneSsh.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.Connections.Abstractions" />
+  </ItemGroup>
+
+</Project>

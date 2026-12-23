@@ -1,0 +1,194 @@
+using System.Security.Cryptography;
+using System.Text;
+using RecursiveAI.OneCrypto;
+using RecursiveAI.OneCrypto.Keys;
+using RecursiveAI.OneCrypto.Pkcs;
+using RecursiveAI.OneCrypto.Wire.Ssh;
+
+namespace RecursiveAI.OneSsh;
+
+/// <summary>A private key file that has been recognised and not yet opened: the OpenSSH format, or PEM (PKCS #1, PKCS #8 and
+/// SEC 1, encrypted or not). It holds a copy of the file, which disposal wipes.</summary>
+internal sealed class KeyFile : IDisposable
+{
+    internal const int MaxBytes = 64 * 1024;
+
+    private readonly SshPrivateKey? _openSsh;
+    private readonly byte[] _pem;
+    private readonly string _label;
+    private readonly bool _legacyEncryption;
+
+    private KeyFile(SshPrivateKey openSsh)
+    {
+        _openSsh = openSsh;
+        _pem = [];
+        _label = "";
+        IsEncrypted = openSsh.IsEncrypted;
+        PublicKey = openSsh.PublicKey;
+    }
+
+    private KeyFile(byte[] pem, string label, bool legacyEncryption)
+    {
+        _pem = pem;
+        _label = label;
+        _legacyEncryption = legacyEncryption;
+        IsEncrypted = legacyEncryption || label == "ENCRYPTED PRIVATE KEY";
+    }
+
+    public bool IsEncrypted { get; }
+
+    /// <summary>The public key the file shows without being opened: null for PEM, which holds none in the clear.</summary>
+    public SshPublicKey? PublicKey { get; }
+
+    /// <exception cref="SshParseException">The data is not a private key file.</exception>
+    /// <exception cref="NotSupportedException">A form that cannot be read; the message says how to convert it.</exception>
+    public static KeyFile Parse(ReadOnlySpan<byte> content)
+    {
+        if (content.Length > MaxBytes)
+        {
+            throw Malformed("the data is too large to be a key");
+        }
+
+        // The text and the decoded file may hold the key, so both are decoded into buffers that are wiped.
+        var text = new char[Encoding.UTF8.GetCharCount(content)];
+        byte[]? binary = null;
+        try
+        {
+            Encoding.UTF8.GetChars(content, text);
+            ReadOnlySpan<char> rest = text;
+
+            // "openssl ecparam -genkey" writes the curve in a block of its own before the key.
+            while (true)
+            {
+                int begin = rest.IndexOf("-----BEGIN ");
+                if (begin < 0)
+                {
+                    throw Malformed("there is no private key block");
+                }
+
+                rest = rest[(begin + 11)..];
+                int end = rest.IndexOf("-----");
+                ReadOnlySpan<char> label = end < 0 ? default : rest[..end];
+                if (!label.EndsWith("PRIVATE KEY"))
+                {
+                    continue;
+                }
+
+                // RFC 1421 headers, as OpenSSL writes them for an encrypted PKCS #1 or SEC 1 key.
+                if (rest.Contains("Proc-Type:", StringComparison.Ordinal) && rest.Contains("ENCRYPTED", StringComparison.Ordinal))
+                {
+                    return label is "RSA PRIVATE KEY" or "EC PRIVATE KEY"
+                        ? new KeyFile(content.ToArray(), label.ToString(), legacyEncryption: true)
+                        : throw Unreadable();
+                }
+
+                if (label is not ("OPENSSH PRIVATE KEY" or "PRIVATE KEY" or "ENCRYPTED PRIVATE KEY" or "RSA PRIVATE KEY" or "EC PRIVATE KEY"))
+                {
+                    throw Unreadable();
+                }
+
+                if (!PemEncoding.TryFind(text.AsSpan()[(text.Length - rest.Length - 11)..], out PemFields pem))
+                {
+                    throw Malformed("the PEM block is damaged");
+                }
+
+                binary = new byte[pem.DecodedDataLength];
+                if (!Convert.TryFromBase64Chars(text.AsSpan()[(text.Length - rest.Length - 11)..][pem.Base64Data], binary, out int length)
+                    || length != binary.Length)
+                {
+                    throw Malformed("the base64 is malformed");
+                }
+
+                if (label is "OPENSSH PRIVATE KEY")
+                {
+                    return new KeyFile(SshPrivateKey.Parse(binary));
+                }
+
+                var file = new KeyFile(binary, label.ToString(), legacyEncryption: false);
+                binary = null;
+                return file;
+            }
+        }
+        finally
+        {
+            Array.Clear(text);
+            CryptographicOperations.ZeroMemory(binary);
+        }
+    }
+
+    /// <summary>Opens the key; the caller disposes it.</summary>
+    /// <exception cref="PkcsPasswordException">The passphrase is missing or wrong, or the file is damaged.</exception>
+    public ISigningKey Open(ReadOnlySpan<char> passphrase)
+    {
+        if (_openSsh is not null)
+        {
+            using SshPrivateKeyContents contents = _openSsh.Open(passphrase);
+            return ToSigningKey(contents.PrivateKey
+                ?? throw new NotSupportedException("A security key signs on the device; its key file holds no private key."));
+        }
+
+        try
+        {
+            using PrivateKeyInfo info = Decode(passphrase);
+            return ToSigningKey(info);
+        }
+        catch (PkcsPasswordException e) when (e.Status == PkcsStatus.UnsupportedAlgorithm)
+        {
+            throw Unreadable(e);
+        }
+        catch (PkcsParseException e)
+        {
+            throw new SshParseException("private key", SshError.InvalidValue, e.Message);
+        }
+        catch (CryptographicException e) when (e is not PkcsPasswordException)
+        {
+            throw Unreadable(e);
+        }
+    }
+
+    public void Dispose() => CryptographicOperations.ZeroMemory(_pem);
+
+    private PrivateKeyInfo Decode(ReadOnlySpan<char> passphrase)
+    {
+        if (_legacyEncryption)
+        {
+            // The library reads this form from a string only; the string holds the encrypted file.
+            return PrivateKeyPem.Parse(Encoding.UTF8.GetString(_pem), passphrase);
+        }
+
+        return _label switch
+        {
+            "PRIVATE KEY" => PrivateKeyInfo.Parse(_pem),
+            "ENCRYPTED PRIVATE KEY" => EncryptedPrivateKeyInfo.Parse(_pem).Decrypt(passphrase),
+            "RSA PRIVATE KEY" => PrivateKeyInfo.FromRsaPrivateKey(_pem),
+            _ => PrivateKeyInfo.FromEcPrivateKey(_pem),
+        };
+    }
+
+    private static ISigningKey ToSigningKey(PrivateKeyInfo info)
+    {
+        ISigningKey key = info.KeyAlgorithm switch
+        {
+            KeyAlgorithm.Rsa => PrivateKey.FromRsa(info.ToRsa(), ownsKey: true),
+            KeyAlgorithm.EllipticCurve => PrivateKey.FromECDsa(info.ToECDsa(), ownsKey: true),
+            KeyAlgorithm.Ed25519 => PrivateKey.FromEd25519(info.ToEd25519(), ownsKey: true),
+            _ => throw new NotSupportedException("Only Ed25519, ECDSA and RSA keys can sign here."),
+        };
+        try
+        {
+            // A curve SSH has no name for would fail much later.
+            _ = SshPublicKey.FromPublicKeyInfo(key.PublicKey);
+            return key;
+        }
+        catch (Exception e)
+        {
+            (key as IDisposable)?.Dispose();
+            throw new NotSupportedException("SSH has no key type for this private key.", e);
+        }
+    }
+
+    private static SshParseException Malformed(string why) => new("private key", SshError.InvalidValue, why);
+
+    private static NotSupportedException Unreadable(Exception? inner = null) => new(
+        "This form of private key file cannot be read. Rewrite it in the OpenSSH format with: ssh-keygen -p -f <file>", inner);
+}

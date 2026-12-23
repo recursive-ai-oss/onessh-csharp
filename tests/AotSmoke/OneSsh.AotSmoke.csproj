@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>$(LibName).AotSmoke</RootNamespace>
+    <AssemblyName>$(LibName).AotSmoke</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <PublishAot>true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+
+    <!-- On macOS, stripping runs dsymutil, which warns about clang module files that the .NET runtime's own native
+         libraries name but that are only on the machine that built them. That happens to any app using System.Security.Cryptography, and
+         would fail a publish here with warnings as errors. -->
+    <StripSymbols Condition="$([MSBuild]::IsOSPlatform('OSX'))">false</StripSymbols>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../src/OneSsh/OneSsh.csproj" />
+    <ProjectReference Include="../../src/OneSsh.Hosting/OneSsh.Hosting.csproj" />
+    <ProjectReference Include="../../src/OneSsh.AspNetCore/OneSsh.AspNetCore.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../Smoke.cs" Link="Smoke.cs" />
+  </ItemGroup>
+
+  <!-- Keep every public member of the libraries, so trim and AOT warnings in code the app does not call still surface. -->
+  <ItemGroup>
+    <TrimmerRootAssembly Include="RecursiveAI.OneSsh" />
+    <TrimmerRootAssembly Include="RecursiveAI.OneSsh.Hosting" />
+    <TrimmerRootAssembly Include="RecursiveAI.OneSsh.AspNetCore" />
+  </ItemGroup>
+
+</Project>

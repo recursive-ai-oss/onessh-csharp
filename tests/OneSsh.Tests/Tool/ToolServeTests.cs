@@ -1,0 +1,212 @@
+using System.Diagnostics;
+using System.Net;
+using System.Text;
+using System.Threading;
+using RecursiveAI.OneSsh.Cli;
+using RecursiveAI.OneSsh.Client;
+using RecursiveAI.OneSsh.Server;
+
+namespace RecursiveAI.OneSsh.Tests.Tool;
+
+public class ToolServeTests
+{
+    [Fact]
+    public async Task ServeLetsItsUsersKeyDoWhatIsGrantedAndNoMore()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Runs a POSIX shell.");
+        await using ToolRig rig = await ToolRig.StartAsync();
+        rig.AddKey();
+        string[] serve = ["serve", "--authorized-keys", rig.PathOf("authorized_keys"), "--listen", "127.0.0.1:0"];
+
+        string fingerprint;
+        await using (var server = await Served.StartAsync(rig, [.. serve, "--exec"]))
+        {
+            fingerprint = server.Fingerprint;
+            await using (SshConnection mine = await server.ConnectAsync(Environment.UserName))
+            {
+                Assert.Equal("served", (await mine.RunAsync("printf served")).StandardOutput);
+                await Assert.ThrowsAsync<SshRequestRefusedException>(() => mine.OpenShellAsync());
+                await Assert.ThrowsAsync<SshChannelOpenException>(() => mine.OpenTcpAsync("127.0.0.1", rig.Port));
+            }
+
+            // The key is right and the name is not this user's.
+            await Assert.ThrowsAsync<SshAuthenticationException>(() => server.ConnectAsync("someone-else"));
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(rig.PathOf(".config/onessh/ssh_host_ed25519_key")));
+        }
+
+        await using (var server = await Served.StartAsync(rig, [.. serve, "--permit-open", $"127.0.0.1:{rig.Port}"]))
+        {
+            Assert.Equal(fingerprint, server.Fingerprint);
+            await using SshConnection mine = await server.ConnectAsync(Environment.UserName);
+            await Assert.ThrowsAsync<SshChannelOpenException>(() => mine.RunAsync("true"));
+            await using var tunnel = await mine.OpenTcpAsync("127.0.0.1", rig.Port);
+            await Assert.ThrowsAsync<SshChannelOpenException>(() => mine.OpenTcpAsync("127.0.0.1", server.Port));
+        }
+    }
+
+    [Fact]
+    public async Task ServeCopiesFilesUnderItsScpRootAndNowhereElse()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "The built-in scp server is for Linux and macOS.");
+        await using ToolRig rig = await ToolRig.StartAsync();
+        rig.AddKey();
+        Directory.CreateDirectory(rig.PathOf("shared"));
+        File.WriteAllText(rig.PathOf("local"), "payload");
+        string[] serve =
+            ["serve", "--authorized-keys", rig.PathOf("authorized_keys"), "--listen", "127.0.0.1:0", "--scp", rig.PathOf("shared")];
+
+        await using (var server = await Served.StartAsync(rig, serve))
+        {
+            await using SshConnection mine = await server.ConnectAsync(Environment.UserName);
+            await mine.UploadAsync(rig.PathOf("local"), "up");
+            Assert.Equal("payload", File.ReadAllText(rig.PathOf("shared/up")));
+            await mine.DownloadAsync("/up", rig.PathOf("back"));
+            Assert.Equal("payload", File.ReadAllText(rig.PathOf("back")));
+            await Assert.ThrowsAsync<SshScpException>(() => mine.UploadAsync(rig.PathOf("local"), "../outside"));
+            Assert.False(File.Exists(rig.PathOf("outside")));
+            await Assert.ThrowsAnyAsync<SshException>(() => mine.RunAsync("true"));
+        }
+
+        await using (var server = await Served.StartAsync(rig, [.. serve, "--scp-read-only"]))
+        {
+            await using SshConnection mine = await server.ConnectAsync(Environment.UserName);
+            await mine.DownloadAsync("up", rig.PathOf("again"));
+            await Assert.ThrowsAnyAsync<SshException>(() => mine.UploadAsync(rig.PathOf("local"), "denied"));
+            Assert.False(File.Exists(rig.PathOf("shared/denied")));
+        }
+
+        string keys = rig.PathOf("authorized_keys");
+        Assert.Contains("no directory", (await rig.RunAsync(["serve", "--authorized-keys", keys, "--scp", rig.PathOf("none")])).Error, StringComparison.Ordinal);
+        Assert.Contains("--scp-read-only", (await rig.RunAsync(["serve", "--authorized-keys", keys, "--exec", "--scp-read-only"])).Error, StringComparison.Ordinal);
+
+        await using var wide = await Served.StartAsync(rig, [.. serve[..^1], rig.Directory]);
+        Assert.Contains(wide.Said, l => l.Contains("who may log in", StringComparison.Ordinal));
+        Assert.Contains(wide.Said, l => l.Contains("host key", StringComparison.Ordinal) && l.Contains("warning", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AServerStartedToIgnoreHangupsGoesOnServing()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "There is no hangup signal.");
+        await using ToolRig rig = await ToolRig.StartAsync();
+        rig.AddKey();
+
+        await using var server = await Served.StartAsync(
+            rig, ["serve", "--authorized-keys", rig.PathOf("authorized_keys"), "--listen", "127.0.0.1:0", "--exec"], ignoringHangup: true);
+        using (Process kill = Process.Start("/bin/kill", ["-HUP", server.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture)]))
+        {
+            await kill.WaitForExitAsync();
+        }
+
+        await Task.Delay(500);
+        await using SshConnection mine = await server.ConnectAsync(Environment.UserName);
+        Assert.Equal("still", (await mine.RunAsync("printf still")).StandardOutput);
+    }
+
+    [Fact]
+    public async Task ServeRefusesToStartWithoutSomethingToGrantOrWithKeysOthersCanWrite()
+    {
+        await using ToolRig rig = await ToolRig.StartAsync();
+        rig.AddKey();
+        string keys = rig.PathOf("authorized_keys");
+
+        Assert.Equal(255, (await rig.RunAsync(["serve", "--exec"])).Status);
+        Assert.Contains("Nothing is granted", (await rig.RunAsync(["serve", "--authorized-keys", keys])).Error, StringComparison.Ordinal);
+        Assert.Equal(255, (await rig.RunAsync(["serve", "--authorized-keys", rig.PathOf("missing"), "--exec"])).Status);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(keys, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.OtherWrite);
+            Assert.Contains("chmod", (await rig.RunAsync(["serve", "--authorized-keys", keys, "--exec"])).Error, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1", "127.0.0.1:2222")]
+    [InlineData("localhost:22", "127.0.0.1:22")]
+    [InlineData("::1", "[::1]:2222")]
+    [InlineData("[::1]:0", "[::1]:0")]
+    [InlineData("0.0.0.0:2200", "0.0.0.0:2200")]
+    public void ListenAddressesAreRead(string given, string meant) => Assert.Equal(IPEndPoint.Parse(meant), ServeCommand.Endpoint(given));
+
+    [Fact]
+    public void ForwardGrantsAreRead()
+    {
+        Assert.Equal(new SshForwardRule("db", 5432), ServeCommand.Rule("db:5432", hostRequired: true));
+        Assert.Equal(new SshForwardRule("::1", null), ServeCommand.Rule("[::1]:*", hostRequired: true));
+        Assert.Equal(new SshForwardRule("*", 8080), ServeCommand.Rule("8080", hostRequired: false));
+        Assert.Throws<UsageException>(() => ServeCommand.Rule("8080", hostRequired: true));
+        Assert.Throws<UsageException>(() => ServeCommand.Rule("::1:80", hostRequired: true));
+        Assert.Throws<UsageException>(() => ServeCommand.Endpoint("example.com:22"));
+    }
+
+    private sealed class Served : IAsyncDisposable
+    {
+        private readonly Process _process;
+        private readonly ToolRig _rig;
+
+        private Served(ToolRig rig, Process process, int port, string fingerprint)
+        {
+            _rig = rig;
+            _process = process;
+            Port = port;
+            Fingerprint = fingerprint;
+        }
+
+        public int Port { get; }
+
+        public string Fingerprint { get; }
+
+        /// <summary>What it said before it listened.</summary>
+        public List<string> Said { get; } = [];
+
+        public int ProcessId => _process.Id;
+
+        public static async Task<Served> StartAsync(ToolRig rig, string[] args, bool ignoringHangup = false)
+        {
+            Process process = rig.Start(args, agentSocket: null, ignoringHangup);
+            var said = new List<string>();
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            string? fingerprint = null;
+            while (await process.StandardError.ReadLineAsync(limit.Token) is { } line)
+            {
+                said.Add(line);
+                if (line.StartsWith("Host key ", StringComparison.Ordinal))
+                {
+                    fingerprint = line.Split(' ')[2];
+                }
+                else if (line.StartsWith("Listening on ", StringComparison.Ordinal))
+                {
+                    int port = IPEndPoint.Parse(line.Split(' ')[2]).Port;
+
+                    // The audit log must be read, or a full pipe would stop the server.
+                    _ = process.StandardError.ReadToEndAsync(CancellationToken.None);
+                    var served = new Served(rig, process, port, fingerprint!);
+                    served.Said.AddRange(said);
+                    return served;
+                }
+            }
+
+            throw new InvalidOperationException("The server did not start.");
+        }
+
+        public Task<SshConnection> ConnectAsync(string user) => SshConnection.ConnectAsync(new SshClientSettings
+        {
+            Host = "127.0.0.1",
+            Port = Port,
+            UserName = user,
+            Credentials = [SshCredential.Key(SshKeyFile.Read(File.ReadAllBytes(_rig.PathOf(".ssh/id_ed25519"))))],
+            HostKeyVerifier = SshHostKeyVerifiers.Fingerprint(Fingerprint),
+        });
+
+        public async ValueTask DisposeAsync()
+        {
+            _process.Kill(entireProcessTree: true);
+            await _process.WaitForExitAsync();
+            _process.Dispose();
+        }
+    }
+}

@@ -1,0 +1,96 @@
+<Project>
+
+  <PropertyGroup Label="Name">
+    <!-- The one place the project name lives. -->
+    <LibName>OneSsh</LibName>
+    <!-- NuGet package IDs and assembly names carry the publisher prefix; this is the only place it is written. -->
+    <PackagePrefix>RecursiveAI.</PackagePrefix>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Output">
+    <!-- Build output stays out of the source folders. Set ONESSH_ARTIFACTS to choose where; the default is artifacts/ at the repository
+         root, which .gitignore covers. -->
+    <ArtifactsPath Condition="'$(ONESSH_ARTIFACTS)' != ''">$(ONESSH_ARTIFACTS)</ArtifactsPath>
+    <ArtifactsPath Condition="'$(ONESSH_ARTIFACTS)' == ''">$(MSBuildThisFileDirectory)artifacts</ArtifactsPath>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Language and analysis">
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- Safe, bounds-checked C#. Only the native terminal backends may ever turn this on. -->
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <Deterministic>true</Deterministic>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <PropertyGroup Label="OneCrypto from a local folder">
+    <!-- To build against a OneCrypto that is not on nuget.org yet, set OneCryptoFeed (a property or an environment variable) to a folder
+         holding its packages. That folder becomes a restore source, OneCryptoVersion picks the prerelease in it, and the switches for the
+         pieces that prerelease has are turned on. Unset, the build uses the published package with every switch off. -->
+    <OneCryptoVersion Condition="'$(OneCryptoVersion)' == '' and '$(OneCryptoFeed)' == ''">1.0.1</OneCryptoVersion>
+    <OneCryptoVersion Condition="'$(OneCryptoVersion)' == ''">1.1.0-ssh.1</OneCryptoVersion>
+    <RestoreAdditionalProjectSources Condition="'$(OneCryptoFeed)' != ''">$(RestoreAdditionalProjectSources);$(OneCryptoFeed)</RestoreAdditionalProjectSources>
+    <OneCryptoChaCha20Poly1305 Condition="'$(OneCryptoChaCha20Poly1305)' == '' and '$(OneCryptoFeed)' != ''">true</OneCryptoChaCha20Poly1305>
+    <OneCryptoAesCtr Condition="'$(OneCryptoAesCtr)' == '' and '$(OneCryptoFeed)' != ''">true</OneCryptoAesCtr>
+    <OneCryptoUmac Condition="'$(OneCryptoUmac)' == '' and '$(OneCryptoFeed)' != ''">true</OneCryptoUmac>
+    <OneCryptoFiniteFieldDh Condition="'$(OneCryptoFiniteFieldDh)' == '' and '$(OneCryptoFeed)' != ''">true</OneCryptoFiniteFieldDh>
+    <OneCryptoSntrup761 Condition="'$(OneCryptoSntrup761)' == '' and '$(OneCryptoFeed)' != ''">true</OneCryptoSntrup761>
+  </PropertyGroup>
+
+  <PropertyGroup Label="OneCrypto pieces">
+    <!-- Each property turns on the code that needs a OneCrypto feature which is not in the published package referenced below. They are all
+         off by default, so a release build on published OneCrypto leaves those algorithms and features out. Set one to true (for example
+         -p:OneCryptoAesCtr=true) only together with a OneCrypto package that has the piece. -->
+    <OneCryptoChaCha20Poly1305 Condition="'$(OneCryptoChaCha20Poly1305)' == ''">false</OneCryptoChaCha20Poly1305>
+    <OneCryptoAesCtr Condition="'$(OneCryptoAesCtr)' == ''">false</OneCryptoAesCtr>
+    <OneCryptoUmac Condition="'$(OneCryptoUmac)' == ''">false</OneCryptoUmac>
+    <OneCryptoFiniteFieldDh Condition="'$(OneCryptoFiniteFieldDh)' == ''">false</OneCryptoFiniteFieldDh>
+    <OneCryptoSntrup761 Condition="'$(OneCryptoSntrup761)' == ''">false</OneCryptoSntrup761>
+    <OneCryptoAgentResponder Condition="'$(OneCryptoAgentResponder)' == ''">false</OneCryptoAgentResponder>
+    <OneCryptoCertificateAuthority Condition="'$(OneCryptoCertificateAuthority)' == ''">false</OneCryptoCertificateAuthority>
+    <OneCryptoFido Condition="'$(OneCryptoFido)' == ''">false</OneCryptoFido>
+    <OneCryptoSshDsa Condition="'$(OneCryptoSshDsa)' == ''">false</OneCryptoSshDsa>
+    <OneCryptoWebAuthnSignatures Condition="'$(OneCryptoWebAuthnSignatures)' == ''">false</OneCryptoWebAuthnSignatures>
+    <DefineConstants Condition="'$(OneCryptoChaCha20Poly1305)' == 'true'">$(DefineConstants);ONECRYPTO_CHACHA20_POLY1305</DefineConstants>
+    <DefineConstants Condition="'$(OneCryptoAesCtr)' == 'true'">$(DefineConstants);ONECRYPTO_AES_CTR</DefineConstants>
+    <DefineConstants Condition="'$(OneCryptoUmac)' == 'true'">$(DefineConstants);ONECRYPTO_UMAC</DefineConstants>
+    <DefineConstants Condition="'$(OneCryptoFiniteFieldDh)' == 'true'">$(DefineConstants);ONECRYPTO_FFDH</DefineConstants>
+    <DefineConstants Condition="'$(OneCryptoSntrup761)' == 'true'">$(DefineConstants);ONECRYPTO_SNTRUP761</DefineConstants>
+    <DefineConstants Condition="'$(OneCryptoAgentResponder)' == 'true'">$(DefineConstants);ONECRYPTO_AGENT_RESPONDER</DefineConstants>
+    <DefineConstants Condition="'$(OneCryptoCertificateAuthority)' == 'true'">$(DefineConstants);ONECRYPTO_CA_KRL</DefineConstants>
+    <DefineConstants Condition="'$(OneCryptoFido)' == 'true'">$(DefineConstants);ONECRYPTO_FIDO</DefineConstants>
+    <DefineConstants Condition="'$(OneCryptoSshDsa)' == 'true'">$(DefineConstants);ONECRYPTO_SSH_DSA</DefineConstants>
+    <DefineConstants Condition="'$(OneCryptoWebAuthnSignatures)' == 'true'">$(DefineConstants);ONECRYPTO_WEBAUTHN</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Package validation">
+    <!-- No baseline until the first version is published; then set PackageValidationBaselineVersion and bump it after each release. -->
+    <EnablePackageValidation>true</EnablePackageValidation>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Reproducible packages">
+    <!-- Path mapping is for the packages only (projects under src/). -->
+    <_ProjectDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)'))</_ProjectDir>
+    <_SrcDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', 'src'))</_SrcDir>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true' and $(_ProjectDir.StartsWith('$(_SrcDir)'))">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Package metadata">
+    <Authors>Recursive AI, LLC</Authors>
+    <Company>Recursive AI, LLC</Company>
+    <Copyright>Copyright (c) Recursive AI, LLC</Copyright>
+    <PackageLicenseExpression>MIT OR Apache-2.0</PackageLicenseExpression>
+    <!-- The one place the package version lives. Every package shares it. -->
+    <Version>0.1.0-preview.9</Version>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/recursive-ai-oss/onessh-csharp</RepositoryUrl>
+    <PackageProjectUrl>https://recursiveai.org/onessh/</PackageProjectUrl>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,12 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+Host h2 h? !zz
+ Port 4
+Host h*,!h1
+ User no
+Host !h1 *
+ BatchMode yes
+=== ssh -G
+port 4

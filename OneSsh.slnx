@@ -1,0 +1,33 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OneSsh/OneSsh.csproj" />
+    <Project Path="src/OneSsh.AspNetCore/OneSsh.AspNetCore.csproj" />
+    <Project Path="src/OneSsh.Cli/OneSsh.Cli.csproj" />
+    <Project Path="src/OneSsh.Hosting/OneSsh.Hosting.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AotSmoke/OneSsh.AotSmoke.csproj" />
+    <Project Path="tests/ConsoleProbe/OneSsh.ConsoleProbe.csproj" />
+    <Project Path="tests/Interop/OneSsh.Interop.csproj" />
+    <Project Path="tests/OneSsh.Tests/OneSsh.Tests.csproj" />
+    <Project Path="tests/WasmSmoke/OneSsh.WasmSmoke.csproj" />
+    <Project Path="tests/WasmSmoke/Host/OneSsh.WasmSmoke.Host.csproj" />
+  </Folder>
+  <Folder Name="/fuzz/">
+    <Project Path="fuzz/OneSsh.Fuzz/OneSsh.Fuzz.csproj" />
+  </Folder>
+  <Folder Name="/bench/">
+    <Project Path="bench/OneSsh.Benchmarks/OneSsh.Benchmarks.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/AppUsersServer/AppUsersServer.csproj" />
+    <Project Path="samples/CopyFiles/CopyFiles.csproj" />
+    <Project Path="samples/CustomSubsystem/CustomSubsystem.csproj" />
+    <Project Path="samples/HostedServer/HostedServer.csproj" />
+    <Project Path="samples/JumpForward/JumpForward.csproj" />
+    <Project Path="samples/MigrationSnippets/MigrationSnippets.csproj" />
+    <Project Path="samples/OldDevice/OldDevice.csproj" />
+    <Project Path="samples/RunCommand/RunCommand.csproj" />
+    <Project Path="samples/ShellServer/ShellServer.csproj" />
+  </Folder>
+</Solution>

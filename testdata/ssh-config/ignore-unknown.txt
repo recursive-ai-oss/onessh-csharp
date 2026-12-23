@@ -1,0 +1,10 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+IgnoreUnknown Bog*,UseKeychain
+Bogus yes
+UseKeychain yes
+Host zz
+ Port 1
+=== ssh -G

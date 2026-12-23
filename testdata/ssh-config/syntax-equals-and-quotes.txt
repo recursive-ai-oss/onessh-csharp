@@ -1,0 +1,11 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+Port=2222
+  User =  "a b"  # comment
+"HostName" 'x y'z
+=== ssh -G
+hostname x yz
+port 2222
+user a b

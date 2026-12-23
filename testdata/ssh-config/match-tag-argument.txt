@@ -1,0 +1,12 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+-P cli1 h1
+=== file .ssh/config
+Tag file
+Match tagged cli*
+ Port 5
+Match tagged ""
+ User no
+=== ssh -G
+port 5
+tag cli1

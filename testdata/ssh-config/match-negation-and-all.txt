@@ -1,0 +1,13 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+Match !all
+ Port 1
+Match !user nobody
+ Port 2
+Match all
+ User a
+=== ssh -G
+port 2
+user a

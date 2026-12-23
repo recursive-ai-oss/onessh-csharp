@@ -1,0 +1,9 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+IdentityAgent ~/s_%h
+ForwardAgent ${HOME}/a
+=== ssh -G
+forwardagent /fixture/home/a
+identityagent /fixture/home/s_h1

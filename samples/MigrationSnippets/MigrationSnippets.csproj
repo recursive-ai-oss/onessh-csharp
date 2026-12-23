@@ -1,0 +1,82 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Compiles the OneSsh examples of the migration page, so that they stay true as the API changes. Every csharp block of
+       docs/migrating-from-ssh-net.md becomes the body of a method, except those marked as SSH.NET's. Errors point into the page. -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <MigrationPage>$(MSBuildThisFileDirectory)../../docs/migrating-from-ssh-net.md</MigrationPage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/OneSsh/OneSsh.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="System.Net" />
+    <Using Include="System.Text" />
+    <Using Include="RecursiveAI.OneCrypto.Keys" />
+    <Using Include="RecursiveAI.OneCrypto.Wire.Ssh" />
+    <Using Include="RecursiveAI.OneSsh" />
+    <Using Include="RecursiveAI.OneSsh.Algorithms" />
+    <Using Include="RecursiveAI.OneSsh.Client" />
+    <Using Include="RecursiveAI.OneSsh.Messages" />
+  </ItemGroup>
+
+  <UsingTask TaskName="ExtractSnippets" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Page Required="true" />
+      <Output Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        string[] lines = File.ReadAllLines(Page);
+        string name = Path.GetFullPath(Page).Replace('\\', '/');
+        var code = new StringBuilder("#nullable enable\nstatic partial class Snippets\n{\n");
+        int count = 0;
+        string previous = "";
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (lines[i] == "```csharp" && previous != "<!-- SSH.NET -->")
+            {
+                code.Append("private static async Task Snippet" + ++count + "()\n{\nawait Task.CompletedTask;\n");
+                code.Append("#line " + (i + 2) + " \"" + name + "\"\n");
+                for (i++; i < lines.Length && lines[i] != "```"; i++)
+                {
+                    code.Append(lines[i] + "\n");
+                }
+
+                code.Append("#line default\n}\n");
+            }
+
+            if (i < lines.Length && lines[i].Length > 0)
+            {
+                previous = lines[i];
+            }
+        }
+
+        if (count == 0)
+        {
+            Log.LogError("No csharp blocks found in " + Page);
+        }
+
+        File.WriteAllText(Output, code.Append("}\n").ToString());
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="GenerateSnippets" BeforeTargets="CoreCompile">
+    <!-- Set here: the intermediate path is not known while the project file is read. -->
+    <PropertyGroup>
+      <SnippetFile>$(IntermediateOutputPath)Snippets.g.cs</SnippetFile>
+    </PropertyGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <ExtractSnippets Page="$(MigrationPage)" Output="$(SnippetFile)" />
+    <ItemGroup>
+      <Compile Include="$(SnippetFile)" />
+      <FileWrites Include="$(SnippetFile)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

@@ -1,0 +1,27 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+LocalForward 8080 web:80
+LocalForward 127.0.0.1:8081 [::1]:81
+LocalForward [::]:8082 h:80
+LocalForward 8080 web:80
+LocalForward *:1 %h:2
+RemoteForward 0 h:1
+RemoteForward 9000
+RemoteForward [1.2.3.4]:9001 h:2
+DynamicForward 1080
+DynamicForward [::1]:1081
+DynamicForward 1080
+DynamicForward localhost:1082
+=== ssh -G
+dynamicforward 1080
+dynamicforward [::1]:1081
+dynamicforward [localhost]:1082
+localforward 8080 [web]:80
+localforward [127.0.0.1]:8081 [::1]:81
+localforward [::]:8082 [h]:80
+localforward [*]:1 [%h]:2
+remoteforward 0 [h]:1
+remoteforward 9000 [socks]:0
+remoteforward [1.2.3.4]:9001 [h]:2

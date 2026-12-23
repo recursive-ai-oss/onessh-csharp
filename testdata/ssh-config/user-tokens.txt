@@ -1,0 +1,13 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+H1
+=== file .ssh/config
+User %u-%h-%k-%n-%p-%i-${FOO}
+Match user %u-*
+ Port 5
+Hostname real
+=== ssh -G
+host H1
+hostname real
+port 5
+user tester-real-H1-H1-5-1000-bar

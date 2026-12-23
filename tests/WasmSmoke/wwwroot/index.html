@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>OneSsh WebAssembly smoke</title>
+<script type="module">
+  import { dotnet } from './_framework/dotnet.js';
+  // With a fragment, the page was opened by the test host: the fragment is the host's secret path.
+  const args = location.hash ? [new URL(location.hash.slice(1) + '/', location.href).href] : [];
+  const { runMain } = await dotnet.withApplicationArguments(...args).create();
+  await runMain();
+</script>

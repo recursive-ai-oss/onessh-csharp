@@ -1,0 +1,10 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+Match canonical
+ Port 5
+Match !final
+ User nf
+=== ssh -G
+user nf

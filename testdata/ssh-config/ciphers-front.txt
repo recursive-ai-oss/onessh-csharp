@@ -1,0 +1,7 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+Ciphers ^aes256-ctr,3des-cbc
+=== ssh -G
+ciphers aes256-ctr,3des-cbc,chacha20-poly1305@openssh.com,aes128-gcm@openssh.com,aes256-gcm@openssh.com,aes128-ctr,aes192-ctr

@@ -1,0 +1,26 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+web
+=== file .ssh/config
+CanonicalizeHostname no
+CanonicalDomains corp.test
+CanonicalizeFallbackLocal no
+CanonicalizeMaxDots 3
+CanonicalizePermittedCNAMEs a:b c:d
+=== hosts
+127.0.0.1 localhost
+127.0.0.2 real.example.test alias.corp.test. real.example.test.
+127.0.0.3 box.corp.test box.corp.test.
+127.0.0.4 web web.
+127.0.0.5 web.corp.test web.corp.test.
+127.0.0.6 a.b.corp.test a.b.corp.test.
+127.0.0.7 two.other.test two.other.test. two
+127.0.0.8 Mixed.Example.Test mix.corp.test. mix.corp.test
+127.0.0.9 real.example.test full.corp.test
+=== ssh -G
+host web
+hostname web
+canonicaldomains corp.test
+canonicalizefallbacklocal no
+canonicalizemaxdots 3
+canonicalizepermittedcnames a:b c:d

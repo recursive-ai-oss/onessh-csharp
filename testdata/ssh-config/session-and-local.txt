@@ -1,0 +1,21 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+SessionType none
+StdinNull yes
+ForkAfterAuthentication yes
+PermitLocalCommand yes
+LocalCommand echo %h %p %r %n %T ${FOO} # x
+CheckHostIP yes
+KnownHostsCommand /bin/k %H "a b" %f # y
+ChannelTimeout session=1m x11-connection=2 global=0
+=== ssh -G
+channeltimeout session=1m x11-connection=2 global=0
+checkhostip yes
+forkafterauthentication yes
+knownhostscommand /bin/k %H "a b" %f # y
+localcommand echo %h %p %r %n %T ${FOO} # x
+permitlocalcommand yes
+sessiontype none
+stdinnull yes

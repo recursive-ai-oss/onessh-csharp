@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>$(LibName).Tests</RootNamespace>
+    <AssemblyName>$(LibName).Tests</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="System" />
+    <Using Include="System.Collections.Generic" />
+    <Using Include="System.IO" />
+    <Using Include="System.Linq" />
+    <Using Include="System.Threading.Tasks" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <!-- The generic host and Kestrel, for the adapter packages' tests. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../../fuzz/OneSsh.Fuzz/MessageDecoders.cs" Link="MessageDecoders.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/OneSsh/OneSsh.csproj" />
+    <ProjectReference Include="../../src/OneSsh.Hosting/OneSsh.Hosting.csproj" />
+    <ProjectReference Include="../../src/OneSsh.AspNetCore/OneSsh.AspNetCore.csproj" />
+    <ProjectReference Include="../../src/OneSsh.Cli/OneSsh.Cli.csproj" />
+    <ProjectReference Include="../ConsoleProbe/OneSsh.ConsoleProbe.csproj" />
+  </ItemGroup>
+
+</Project>

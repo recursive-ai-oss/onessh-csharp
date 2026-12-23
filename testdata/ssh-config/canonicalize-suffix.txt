@@ -1,0 +1,39 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+box
+=== file .ssh/config
+CanonicalizeHostname yes
+CanonicalDomains corp.test other.test
+Match canonical
+ SendEnv CANON
+Match final
+ SendEnv FINAL
+Host *.corp.test
+ SendEnv CORP
+Host box
+ SendEnv ORIG
+Host nick
+ HostName box
+Match originalhost box
+ SendEnv OBOX
+=== hosts
+127.0.0.1 localhost
+127.0.0.2 real.example.test alias.corp.test. real.example.test.
+127.0.0.3 box.corp.test box.corp.test.
+127.0.0.4 web web.
+127.0.0.5 web.corp.test web.corp.test.
+127.0.0.6 a.b.corp.test a.b.corp.test.
+127.0.0.7 two.other.test two.other.test. two
+127.0.0.8 Mixed.Example.Test mix.corp.test. mix.corp.test
+127.0.0.9 real.example.test full.corp.test
+=== ssh -G
+host box
+hostname box.corp.test
+sendenv ORIG
+sendenv OBOX
+sendenv CANON
+sendenv FINAL
+sendenv CORP
+sendenv OBOX
+canonicaldomains corp.test other.test
+canonicalizehostname true

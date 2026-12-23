@@ -1,0 +1,19 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The only packages the shipped libraries reference: our crypto library, and the one package each adapter adapts. -->
+    <PackageVersion Include="RecursiveAI.OneCrypto" Version="$(OneCryptoVersion)" />
+    <PackageVersion Include="RecursiveAI.OneCrypto.Keys" Version="$(OneCryptoVersion)" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.AspNetCore.Connections.Abstractions" Version="10.0.16" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Test, fuzz and benchmark projects only. SSH.NET is a comparator, used through its public API. -->
+    <PackageVersion Include="xunit.v3" Version="4.0.2" />
+    <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
+    <PackageVersion Include="SharpFuzz" Version="2.2.0" />
+    <PackageVersion Include="SSH.NET" Version="2026.0.1" />
+  </ItemGroup>
+</Project>

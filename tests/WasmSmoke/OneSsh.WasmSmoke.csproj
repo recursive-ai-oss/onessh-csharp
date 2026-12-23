@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+
+  <!-- Runs the library inside the browser runtime, where the platform offers hashes and HMAC only. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>$(LibName).WasmSmoke</RootNamespace>
+    <AssemblyName>$(LibName).WasmSmoke</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <!-- index.html imports dotnet.js by its plain name. -->
+    <WasmFingerprintAssets>false</WasmFingerprintAssets>
+  </PropertyGroup>
+
+  <!-- The test host beside this app is a project of its own. -->
+  <ItemGroup>
+    <Compile Remove="Host/**" />
+    <Content Remove="Host/**" />
+    <None Remove="Host/**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../Smoke.cs" Link="Smoke.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/OneSsh/OneSsh.csproj" />
+  </ItemGroup>
+
+</Project>

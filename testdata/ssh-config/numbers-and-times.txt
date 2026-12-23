@@ -1,0 +1,21 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+ConnectTimeout 1m30s
+ServerAliveInterval 1h
+ServerAliveCountMax 0
+ConnectionAttempts 4
+NumberOfPasswordPrompts 1
+ForwardX11Timeout 1w1d
+RekeyLimit 1G 1h
+StreamLocalBindMask 0022
+=== ssh -G
+connectionattempts 4
+connecttimeout 90
+forwardx11timeout 691200
+numberofpasswordprompts 1
+rekeylimit 1073741824 3600
+serveralivecountmax 0
+serveraliveinterval 3600
+streamlocalbindmask 022

@@ -1,0 +1,16 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+Include d/[ab]?.conf
+Include d/[!ab]1.conf
+=== file .ssh/d/a1.conf
+Port 1
+=== file .ssh/d/b1.conf
+User b
+=== file .ssh/d/c1.conf
+BatchMode yes
+=== ssh -G
+port 1
+batchmode yes
+user b

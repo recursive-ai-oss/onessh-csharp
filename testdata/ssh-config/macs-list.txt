@@ -1,0 +1,9 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+MACs hmac-sha2-512,hmac-sha1
+KexAlgorithms curve25519-sha256
+=== ssh -G
+kexalgorithms curve25519-sha256
+macs hmac-sha2-512,hmac-sha1

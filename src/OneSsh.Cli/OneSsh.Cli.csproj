@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>onessh</ToolCommandName>
+    <RollForward>Major</RollForward>
+    <Description>The onessh command-line tool: an SSH client used like ssh, scp and ssh-keyscan, and an SSH server for your own account.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../OneSsh/OneSsh.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="$(LibName).Tests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,15 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+Port 32
+SendEnv A
+=== file etc:ssh_config
+Port 31
+SendEnv B
+StrictHostKeyChecking yes
+=== ssh -G
+port 32
+sendenv A
+sendenv B
+stricthostkeychecking true

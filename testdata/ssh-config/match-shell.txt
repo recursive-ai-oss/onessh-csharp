@@ -1,0 +1,8 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+Match sessiontype shell command ""
+ Port 5
+=== ssh -G
+port 5

@@ -1,0 +1,26 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+Include d/*.conf nothing/* d
+Include ~/.ssh/x
+Include %d/.ssh/y ${FOO}
+=== file .ssh/d/b.conf
+User b
+Port 2
+=== file .ssh/d/a.conf
+User a
+=== file .ssh/d/.h.conf
+BatchMode yes
+=== file .ssh/x
+HashKnownHosts yes
+=== file .ssh/y
+IdentitiesOnly yes
+=== file .ssh/bar
+Compression yes
+=== ssh -G
+port 2
+compression yes
+hashknownhosts yes
+identitiesonly yes
+user a

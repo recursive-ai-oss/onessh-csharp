@@ -1,0 +1,18 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+Hostname real
+Host h1
+ SendEnv ONE
+Host real
+ SendEnv TWO
+Match final host real
+ Port 5
+SendEnv ALL
+=== ssh -G
+hostname real
+port 5
+sendenv ONE
+sendenv TWO
+sendenv ALL

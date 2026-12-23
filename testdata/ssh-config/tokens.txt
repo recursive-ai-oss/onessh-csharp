@@ -1,0 +1,18 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+Ab.Example
+=== file .ssh/config
+Hostname Real.Example
+HostKeyAlias Alias
+Port 2
+User rr
+ProxyJump j.example
+RemoteCommand C=%C d=%d h=%h i=%i j=%j k=%k L=%L l=%l n=%n p=%p r=%r u=%u %% ~ ${FOO}
+=== ssh -G
+host Ab.Example
+hostname real.example
+port 2
+hostkeyalias alias
+proxyjump j.example
+remotecommand C=f6cedf946810e1ddcf27e818a8fbd7775a7f9402 d=/fixture/home h=real.example i=1000 j=j.example k=alias L=box l=box.example.test n=Ab.Example p=2 r=rr u=tester % ~ ${FOO}
+user rr

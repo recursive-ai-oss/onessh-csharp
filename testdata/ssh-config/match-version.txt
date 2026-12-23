@@ -1,0 +1,10 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+Match version OpenSSH_10.*
+ Port 5
+Match version OpenSSH_9*
+ User no
+=== ssh -G
+port 5

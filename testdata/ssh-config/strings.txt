@@ -1,0 +1,21 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+h1
+=== file .ssh/config
+HostKeyAlias Alias.Example
+BindAddress 192.0.2.1
+BindInterface lo
+PKCS11Provider /lib/x.so
+SecurityKeyProvider internal
+XAuthLocation /opt/xauth
+Tag %h
+PermitRemoteOpen a:1 [::1]:* h:2
+=== ssh -G
+bindaddress 192.0.2.1
+bindinterface lo
+hostkeyalias alias.example
+permitremoteopen a:1 [::1]:* h:2
+pkcs11provider /lib/x.so
+securitykeyprovider internal
+tag %h
+xauthlocation /opt/xauth

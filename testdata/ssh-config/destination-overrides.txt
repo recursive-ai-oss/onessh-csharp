@@ -1,0 +1,12 @@
+# Written by tools/make-ssh-config-corpus.py from OpenSSH_10.6p2.
+=== args
+-p 9 cli@h1
+=== file .ssh/config
+User cfg
+Port 7
+Match user cli exec "test %p = 9"
+ HashKnownHosts yes
+=== ssh -G
+port 9
+hashknownhosts yes
+user cli
