@@ -126,12 +126,7 @@ internal sealed class SshdFixture : IAsyncDisposable
         KeyGen("-t", "ed25519", "-N", "", "-C", "test host key", "-f", hostKey);
         KeyGen("-t", "ed25519", "-N", "", "-C", "test user key", "-f", Path.Combine(ssh, "id_ed25519"));
 
-        int port;
-        using (var listener = new TcpListener(IPAddress.Loopback, 0))
-        {
-            listener.Start();
-            port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        }
+        int port = TestPorts.Free();
 
         string[] host = File.ReadAllText(hostKey + ".pub").Split(' ');
         File.WriteAllText(Path.Combine(ssh, "known_hosts"), $"[127.0.0.1]:{port} {host[0]} {host[1]}\n");

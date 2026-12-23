@@ -277,7 +277,7 @@ public class ClientConfigTests
     public async Task TheFilesForwardingsCarryTrafficWhileTheConnectionLasts()
     {
         await using SshdFixture sshd = await SshdFixture.StartAsync();
-        int local = FreePort(), dynamic = FreePort(), remote = FreePort(), socks = FreePort();
+        int local = TestPorts.Free(), dynamic = TestPorts.Free(), remote = TestPorts.Free(), socks = TestPorts.Free();
         Configure(sshd.Home, $"Host box\n HostName 127.0.0.1\n Port {sshd.Port}\n"
             + $" LocalForward {local} 127.0.0.1:{sshd.Port}\n DynamicForward 127.0.0.1:{dynamic}\n RemoteForward {remote} 127.0.0.1:{sshd.Port}\n RemoteForward {socks}\n");
         SshEnvironment environment = Environment(sshd.Home);
@@ -319,13 +319,6 @@ public class ClientConfigTests
             Assert.True(wait < 500, "the forwarding outlived the connection");
             await Task.Delay(20);
         }
-    }
-
-    private static int FreePort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
     private static async Task<string> BannerAsync(int port)

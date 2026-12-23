@@ -125,13 +125,6 @@ public class OpenSshInteropTests
         };
     }
 
-    private static int FreePort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
-    }
-
     // The socket pump: moves bytes and time until the condition holds.
     private static void Pump(TestPeer peer, Socket socket, Func<bool> done, Stopwatch clock)
     {
@@ -197,7 +190,7 @@ public class OpenSshInteropTests
             string hostKey = Path.Combine(directory, "host_key");
             Assert.Equal(0, Run(Tool("bin/ssh-keygen"), ["-q", "-t", type, "-b", bits.ToString(System.Globalization.CultureInfo.InvariantCulture), "-N", "", "-f", hostKey]).Code);
             var config = new StringBuilder();
-            int port = FreePort();
+            int port = TestPorts.Free();
             TestHostKey user = TestHostKey.Ed25519Key();
             File.WriteAllText(Path.Combine(directory, "authorized_keys"), "ssh-ed25519 " + Convert.ToBase64String(user.PublicKey.Blob.Span) + "\n");
             config.AppendLine($"Port {port}\nListenAddress 127.0.0.1\nHostKey {hostKey}");

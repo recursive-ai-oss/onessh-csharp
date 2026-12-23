@@ -49,7 +49,7 @@ public class ForwardTests
     {
         await using SshdFixture server = await SshdFixture.StartAsync();
         await using SshConnection connection = await server.ConnectAsync();
-        await using SshForward forward = await connection.ForwardLocalAsync(AnyLoopbackPort, "127.0.0.1", UnusedPort());
+        await using SshForward forward = await connection.ForwardLocalAsync(AnyLoopbackPort, "127.0.0.1", TestPorts.Free());
 
         for (int i = 0; i < 3; i++)
         {
@@ -88,7 +88,21 @@ public class ForwardTests
         await Assert.ThrowsAsync<SocketException>(() => ConnectAsync(new UnixDomainSocketEndPoint(remote)));
 
         // The same port can be asked for again.
-        await using SshForward again = await connection.ForwardRemoteAsync("127.0.0.1", listening.Port, "127.0.0.1", UnusedPort()).WaitAsync(Patience);
+        // The server chose it, from the range other sockets take theirs from: one may hold it for a moment.
+        SshForward? reopened = null;
+        for (int attempt = 1; reopened is null; attempt++)
+        {
+            try
+            {
+                reopened = await connection.ForwardRemoteAsync("127.0.0.1", listening.Port, "127.0.0.1", TestPorts.Free()).WaitAsync(Patience);
+            }
+            catch (SshRequestRefusedException) when (attempt < 20)
+            {
+                await Task.Delay(100);
+            }
+        }
+
+        await using SshForward again = reopened;
         using Socket refused = await ConnectAsync(listening);
         await AssertEndedAsync(refused);
         Assert.False(again.Completion.IsCompleted);
@@ -127,7 +141,7 @@ public class ForwardTests
 
         using (Socket client = await ConnectAsync(forward.BoundEndPoint))
         {
-            Assert.False(await SocksAsync(client, kind, UnusedPort()));
+            Assert.False(await SocksAsync(client, kind, TestPorts.Free()));
             await AssertEndedAsync(client);
         }
 
@@ -187,13 +201,6 @@ public class ForwardTests
         await AssertResetAsync(client);
         Assert.True(forward.Completion.IsCompletedSuccessfully);
         await Assert.ThrowsAsync<ObjectDisposedException>(() => owned!.RunAsync("true"));
-    }
-
-    private static int UnusedPort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
     private static async Task<Socket> ConnectAsync(EndPoint endPoint)

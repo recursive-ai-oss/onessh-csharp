@@ -118,13 +118,6 @@ public sealed class ServerForwardingTests : IDisposable
         return SshRig.ListenAsync(change?.Invoke(settings) ?? settings);
     }
 
-    private static int FreePort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
-    }
-
     private static Socket Listening(EndPoint endPoint)
     {
         var socket = new Socket(endPoint.AddressFamily, SocketType.Stream, ProtocolType.Unspecified);
@@ -207,9 +200,9 @@ public sealed class ServerForwardingTests : IDisposable
         await using SshServerListener listener = await Listen(All);
         using Socket target = Target();
         using var unix = Listening(new UnixDomainSocketEndPoint(_rig.PathOf("t.sock")));
-        int local = FreePort();
-        int socks = FreePort();
-        int toPath = FreePort();
+        int local = TestPorts.Free();
+        int socks = TestPorts.Free();
+        int toPath = TestPorts.Free();
         _rig.Start(
             listener.LocalEndPoint.Port,
             ["-N", "-L", $"{local}:127.0.0.1:{PortOf(target)}", "-D", $"{socks}", "-L", $"{toPath}:{_rig.PathOf("t.sock")}"]);
@@ -293,7 +286,7 @@ public sealed class ServerForwardingTests : IDisposable
         int port = listener.LocalEndPoint.Port;
         string control = _rig.PathOf("ctl");
         string path = _rig.PathOf("c.sock");
-        int remote = FreePort();
+        int remote = TestPorts.Free();
         _rig.Start(port, ["-N", "-M", "-S", control]);
         await SshRig.Until(() => File.Exists(control), "the master");
         string[] forwards = ["-R", $"{remote}:127.0.0.1:9", "-R", $"{path}:127.0.0.1:9"];
@@ -311,9 +304,9 @@ public sealed class ServerForwardingTests : IDisposable
         string existing = _rig.PathOf("t.sock");
         using var unix = Listening(new UnixDomainSocketEndPoint(existing));
         string asked = _rig.PathOf("r.sock");
-        int local = FreePort();
-        int remote = FreePort();
-        int toPath = FreePort();
+        int local = TestPorts.Free();
+        int remote = TestPorts.Free();
+        int toPath = TestPorts.Free();
         SshRig.Client client = _rig.Start(
             listener.LocalEndPoint.Port,
             ["-N", "-L", $"{toPath}:{existing}", "-L", $"{local}:127.0.0.1:{PortOf(target)}", "-R", $"{remote}:127.0.0.1:{PortOf(target)}", "-R", $"{asked}:127.0.0.1:9"]);
@@ -460,7 +453,7 @@ public sealed class ServerForwardingTests : IDisposable
     {
         await using SshServerListener listener = await Listen(All);
         using Socket target = Target();
-        int local = FreePort();
+        int local = TestPorts.Free();
         _rig.Start(listener.LocalEndPoint.Port, ["-N", "-L", $"{local}:127.0.0.1:{PortOf(target)}"]);
 
         async Task Once()

@@ -113,7 +113,7 @@ public sealed class AdapterTests : IDisposable
         builder.Services.AddSingleton(settings);
 
         // Kestrel does not say which port it chose for which endpoint, so the handler's connections are counted on a fixed one.
-        int port = FreePort();
+        int port = TestPorts.Free();
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
             kestrel.Listen(IPAddress.Loopback, port, listen => listen.UseConnectionHandler<SshConnectionHandler>());
@@ -125,13 +125,6 @@ public sealed class AdapterTests : IDisposable
         string http = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses
             .Single(a => !a.EndsWith($":{port}", StringComparison.Ordinal));
         return (app, port, new Uri(http));
-    }
-
-    private static int FreePort()
-    {
-        using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
     [Theory]

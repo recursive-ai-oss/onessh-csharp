@@ -403,7 +403,7 @@ public sealed class FirstUseApiTests : IDisposable
     public async Task SocksProxyOfSshReachesSshd(int version)
     {
         await using SshdFixture sshd = await SshdFixture.StartAsync();
-        int proxyPort = FreePort();
+        int proxyPort = TestPorts.Free();
         using Process ssh = Start(Path.Combine(SshdFixture.OpenSsh!, "bin", "ssh"),
             ["-F", "none", "-N", "-D", $"127.0.0.1:{proxyPort}", "-i", sshd.UserKey, "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none",
                 "-o", $"UserKnownHostsFile={sshd.KnownHosts}", "-p", $"{sshd.Port}", $"{Environment.UserName}@127.0.0.1"]);
@@ -429,7 +429,7 @@ public sealed class FirstUseApiTests : IDisposable
         string? tools = Environment.GetEnvironmentVariable("ONESSH_PROXIES");
         Assert.SkipWhen(tools is null, "Set ONESSH_PROXIES to a directory filled by tools/peers/proxies.sh to run this.");
         await using SshdFixture sshd = await SshdFixture.StartAsync();
-        int port = FreePort();
+        int port = TestPorts.Free();
         File.WriteAllText(At("tinyproxy.conf"),
             $"Port {port}\nListen 127.0.0.1\nTimeout 60\nBasicAuth me secret\nConnectPort {sshd.Port}\nLogFile \"{At("tinyproxy.log")}\"\n");
         using Process program = kind == "socks5"
@@ -511,13 +511,6 @@ public sealed class FirstUseApiTests : IDisposable
         SshClientSettings settings = sshd.Settings(key) with { OpenTransport = proxy.To(host, sshd.Port) };
         await using SshConnection connection = await SshConnection.ConnectAsync(settings).WaitAsync(Patience);
         Assert.Equal("through\n", (await connection.RunAsync("echo through")).StandardOutput);
-    }
-
-    private static int FreePort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
     private static async Task Listening(int port)

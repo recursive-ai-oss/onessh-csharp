@@ -115,12 +115,7 @@ public sealed class ServerKeyOptionTests : IDisposable
     [InlineData("permitlisten=\"example.com:{0}\"", false)]
     public async Task AListenerFollowsTheOptions(string options, bool allowed)
     {
-        int port;
-        using (var free = new TcpListener(IPAddress.Loopback, 0))
-        {
-            free.Start();
-            port = ((IPEndPoint)free.LocalEndpoint).Port;
-        }
+        int port = TestPorts.Free();
 
         await using SshServerListener listener = await ListenWith(string.Format(System.Globalization.CultureInfo.InvariantCulture, options, port));
         SshRig.Ran ran = await _rig.RunAsync(

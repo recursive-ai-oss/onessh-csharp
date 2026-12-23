@@ -48,12 +48,7 @@ public sealed class KerberosRealm : IAsyncLifetime
         }
 
         _directory = Directory.CreateTempSubdirectory("onessh-krb5-").FullName;
-        int port;
-        using (var listener = new TcpListener(IPAddress.Loopback, 0))
-        {
-            listener.Start();
-            port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        }
+        int port = TestPorts.Free();
 
         string plugins = Directory.GetDirectories(Path.Combine(Prefix, "root", "usr", "lib"), "*-linux-*")
             .Select(d => Path.Combine(d, "krb5", "plugins", "kdb")).First(Directory.Exists);

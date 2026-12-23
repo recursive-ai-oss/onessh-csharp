@@ -53,12 +53,7 @@ public class TunnelTests
     [Fact]
     public async Task ARefusedConnectionSaysWhyAndLeavesTheConnectionUsable()
     {
-        int closed;
-        using (var listener = new TcpListener(IPAddress.Loopback, 0))
-        {
-            listener.Start();
-            closed = ((IPEndPoint)listener.LocalEndpoint).Port;
-        }
+        int closed = TestPorts.Free();
 
         await using SshdFixture server = await SshdFixture.StartAsync($"PermitOpen 127.0.0.1:{closed}");
         await using SshConnection connection = await server.ConnectAsync();

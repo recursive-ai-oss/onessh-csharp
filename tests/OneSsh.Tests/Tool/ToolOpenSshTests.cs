@@ -48,9 +48,9 @@ public class ToolOpenSshTests
         Assert.Equal(1, (await rig.RunAsync(["scp", .. common, "-P", port, "one", "two", remote + "/none"])).Status);
         Assert.False(File.Exists(rig.PathOf("there/none")));
 
-        int local = FreePort();
-        int dynamic = FreePort();
-        int reverse = FreePort();
+        int local = TestPorts.Free();
+        int dynamic = TestPorts.Free();
+        int reverse = TestPorts.Free();
         using var forwarding = rig.Start(
             [.. common, "-p", port, "-N", $"-L{local}:127.0.0.1:{port}", $"-D{dynamic}", $"-R{reverse}:127.0.0.1:{port}", host]);
         try
@@ -66,13 +66,6 @@ public class ToolOpenSshTests
         {
             forwarding.Kill(entireProcessTree: true);
         }
-    }
-
-    private static int FreePort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
     // Waits for the port to listen, then reads until an SSH banner has arrived.
