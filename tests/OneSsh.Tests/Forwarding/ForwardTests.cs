@@ -233,8 +233,7 @@ public class ForwardTests
     }
 
     /// <summary>The connection was cut, not ended: a clean end would let part of the data pass for all of it.</summary>
-    private static async Task AssertResetAsync(Socket socket) =>
-        await Assert.ThrowsAsync<SocketException>(() => socket.ReceiveAsync(new byte[16]).WaitAsync(Patience));
+    private static Task AssertResetAsync(Socket socket) => RecursiveAI.OneSsh.Tests.SocketAbortTests.AssertCutAsync(socket);
 
     private static async Task AssertEndedAsync(Socket socket)
     {

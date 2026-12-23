@@ -203,7 +203,7 @@ internal sealed class RemoteForward : Forward
         {
             if (socket is not null)
             {
-                Relay.Abort(socket);
+                SocketAbort.Abort(socket);
             }
 
             throw;
@@ -285,7 +285,7 @@ internal sealed class RemoteForward : Forward
 
             if (Accept(channel) is not { } tunnel)
             {
-                Relay.Abort(socket);
+                SocketAbort.Abort(socket);
                 return;
             }
 
@@ -293,7 +293,7 @@ internal sealed class RemoteForward : Forward
         }
         catch
         {
-            Relay.Abort(socket);
+            SocketAbort.Abort(socket);
             throw;
         }
     }

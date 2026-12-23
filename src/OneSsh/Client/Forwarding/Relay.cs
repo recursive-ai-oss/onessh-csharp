@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Net.Sockets;
+using RecursiveAI.OneSsh.Runtime;
 
 namespace RecursiveAI.OneSsh.Client.Forwarding;
 
@@ -44,28 +45,11 @@ internal static class Relay
             }
             else
             {
-                Abort(socket);
+                SocketAbort.Abort(socket);
             }
 
             tunnel.Dispose();
         }
-    }
-
-    /// <summary>Closes a connection so that the peer sees it was cut off, not ended.</summary>
-    public static void Abort(Socket socket)
-    {
-        try
-        {
-            if (socket.AddressFamily != AddressFamily.Unix)
-            {
-                socket.LingerState = new LingerOption(true, 0);
-            }
-        }
-        catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
-        {
-        }
-
-        socket.Dispose();
     }
 
     private static async Task<bool> UpAsync(

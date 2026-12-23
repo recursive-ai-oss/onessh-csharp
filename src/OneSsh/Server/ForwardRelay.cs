@@ -13,7 +13,7 @@ internal static class ForwardRelay
     private const int BufferSize = 32 * 1024;
 
     /// <summary>Disposes the socket and closes the channel. A socket whose channel was not ended properly (a lost connection, a
-    /// server that stops) is reset, so that its peer never takes a cut-off stream for a complete one.</summary>
+    /// server that stops) is reset (see <see cref="SocketAbort"/>), so that its peer does not take a cut-off stream for a complete one.</summary>
     /// <param name="socket">The forwarded connection.</param>
     /// <param name="streams">Its channel.</param>
     /// <param name="released">Called once the socket is gone, before the channel is closed from here: a client that hears of the
@@ -78,29 +78,12 @@ internal static class ForwardRelay
             }
             else
             {
-                Abort(socket);
+                SocketAbort.Abort(socket);
             }
 
             released();
             streams.Channel.Close();
         }
-    }
-
-    /// <summary>Closes with a reset where the socket has one.</summary>
-    public static void Abort(Socket socket)
-    {
-        try
-        {
-            if (socket.AddressFamily != AddressFamily.Unix)
-            {
-                socket.LingerState = new LingerOption(true, 0);
-            }
-        }
-        catch (Exception e) when (e is SocketException or ObjectDisposedException)
-        {
-        }
-
-        socket.Dispose();
     }
 
     private static async Task CopyAsync(Stream from, Stream to, Action end, CancellationToken cancellationToken)

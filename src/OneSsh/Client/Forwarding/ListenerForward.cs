@@ -118,7 +118,7 @@ internal sealed class ListenerForward : Forward
     {
         if (!TryServe(stop => ServeAsync(socket, stop), () => _slots.Release()))
         {
-            Relay.Abort(socket);
+            SocketAbort.Abort(socket);
         }
     }
 
@@ -145,7 +145,7 @@ internal sealed class ListenerForward : Forward
             or ObjectDisposedException or InvalidOperationException)
         {
             // This one connection failed; the forward goes on.
-            Relay.Abort(socket);
+            SocketAbort.Abort(socket);
         }
     }
 

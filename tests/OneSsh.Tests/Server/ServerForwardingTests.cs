@@ -387,7 +387,7 @@ public sealed class ServerForwardingTests : IDisposable
         client.Process.Kill();
 
         // Not an orderly end: the target must not take what it got for all there was.
-        await Assert.ThrowsAsync<SocketException>(async () => await far.ReceiveAsync(buffer, Patience));
+        await RecursiveAI.OneSsh.Tests.SocketAbortTests.AssertCutAsync(far);
         await SshRig.Until(() => Closed("direct-tcpip") == 1, "the audit");
     }
 

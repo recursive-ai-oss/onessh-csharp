@@ -114,7 +114,7 @@ internal sealed partial class ServerConnection
             }
         }
 
-        ForwardRelay.Abort(socket);
+        SocketAbort.Abort(socket);
     }
 
     private void RemoveX11(Session session)

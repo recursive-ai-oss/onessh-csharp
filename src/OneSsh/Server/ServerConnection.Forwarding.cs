@@ -128,7 +128,7 @@ internal sealed partial class ServerConnection
             CancellationToken.None).ConfigureAwait(false);
         if (streams is null)
         {
-            ForwardRelay.Abort(socket);
+            SocketAbort.Abort(socket);
             return;
         }
 
@@ -406,7 +406,7 @@ internal sealed partial class ServerConnection
             Refuse("channel " + data.ChannelType, TooManyRelays, listener.Key.ToString());
         }
 
-        ForwardRelay.Abort(socket);
+        SocketAbort.Abort(socket);
     }
 
     private async Task RunForwardedAsync(
@@ -437,7 +437,7 @@ internal sealed partial class ServerConnection
             }
 
             streams?.Channel.Close();
-            ForwardRelay.Abort(socket);
+            SocketAbort.Abort(socket);
             return;
         }
 

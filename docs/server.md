@@ -269,7 +269,8 @@ links: do not grant a directory in which the principal can create them.
 
 **Ending.** Listeners end on cancellation, on drain and with the connection; forwarded connections end with their channel or the
 connection. When the connection is lost or the server stops, TCP sockets are reset, so that a cut-off stream is not taken for a
-complete one (a Unix socket has no reset). A drain does not wait for forwarded connections.
+complete one (a Unix socket has no reset; on macOS none is sent either, because a peer that is reading can miss it and wait for
+ever, so there a cut connection looks like a normal end). A drain does not wait for forwarded connections.
 
 | Limit | Default |
 |---|---|

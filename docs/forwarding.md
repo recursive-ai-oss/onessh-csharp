@@ -32,7 +32,8 @@ The number of channels of a connection is limited by `SshLimits.MaxChannels` (64
 - The server may open a channel only for a forward that was asked for. A `forwarded-tcpip` channel is matched by port, and by
   address when two forwards share a port; a `forwarded-streamlocal` channel by path. Every other channel is refused.
 - End of file passes through in each direction on its own. A connection cut for any other reason, a lost SSH connection included,
-  is reset (TCP), so it is not taken for the end of the data. Unix sockets have no reset.
+  is reset (TCP), so it is not taken for the end of the data. Unix sockets have no reset, and on macOS and iOS none is sent:
+  a peer that is reading there can miss it and wait for ever, so a cut connection is shut down and looks like a normal end.
 - A destination that is refused or unreachable ends that one connection; the forward goes on.
 - Each forward serves at most `SshLimits.MaxChannels` connections at once, and all channels of the connection share that limit.
   Opening a channel and connecting here are each held to `SshClientSettings.ConnectTimeout`.

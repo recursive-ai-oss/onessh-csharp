@@ -129,6 +129,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- macOS and iOS: a cut forwarded connection is shut down instead of reset, so that its peer cannot be left waiting; it looks
+  like a normal end there.
 - A host, listen address or proxy name with a control character, and a socket path or `ssh_config` line with a NUL, is
   refused. An IPv6 address in brackets, as `Uri.Host` gives it, is accepted.
 - `known_hosts` lines follow ssh for an address: they are matched as written against its usual form, with or without a final
