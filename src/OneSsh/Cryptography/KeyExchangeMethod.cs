@@ -43,14 +43,11 @@ internal abstract class KeyExchangeMethod
         "mlkem768x25519-sha256" => new HybridMlKemMethod(name, static () => new X25519Share(), platformKem: false),
         // The FIPS set's hybrid: its ML-KEM runs on the platform's module too.
         "mlkem768nistp256-sha256" => new HybridMlKemMethod(name, static () => new EcdhShare(ECCurve.NamedCurves.nistP256, 32), platformKem: true),
-#if ONECRYPTO_SNTRUP761
         "sntrup761x25519-sha512" or "sntrup761x25519-sha512@openssh.com" => new HybridSntrupMethod(name),
-#endif
         "curve25519-sha256" or "curve25519-sha256@libssh.org" => new ClassicalEcdhMethod(name, HashAlgorithmName.SHA256, static () => new X25519Share()),
         "ecdh-sha2-nistp256" => new ClassicalEcdhMethod(name, HashAlgorithmName.SHA256, static () => new EcdhShare(ECCurve.NamedCurves.nistP256, 32)),
         "ecdh-sha2-nistp384" => new ClassicalEcdhMethod(name, HashAlgorithmName.SHA384, static () => new EcdhShare(ECCurve.NamedCurves.nistP384, 48)),
         "ecdh-sha2-nistp521" => new ClassicalEcdhMethod(name, HashAlgorithmName.SHA512, static () => new EcdhShare(ECCurve.NamedCurves.nistP521, 66)),
-#if ONECRYPTO_FFDH
         "diffie-hellman-group1-sha1" => new ModpMethod(name, HashAlgorithmName.SHA1, FiniteFieldDhGroup.LegacyModp1024),
         "diffie-hellman-group14-sha1" => new ModpMethod(name, HashAlgorithmName.SHA1, FiniteFieldDhGroup.Modp2048),
         "diffie-hellman-group14-sha256" => new ModpMethod(name, HashAlgorithmName.SHA256, FiniteFieldDhGroup.Modp2048),
@@ -58,7 +55,6 @@ internal abstract class KeyExchangeMethod
         "diffie-hellman-group18-sha512" => new ModpMethod(name, HashAlgorithmName.SHA512, FiniteFieldDhGroup.Modp8192),
         "diffie-hellman-group-exchange-sha1" => new GroupExchangeMethod(name, HashAlgorithmName.SHA1),
         "diffie-hellman-group-exchange-sha256" => new GroupExchangeMethod(name, HashAlgorithmName.SHA256),
-#endif
         _ => throw new NotSupportedException($"The key exchange method {name} is not available in this build."),
     };
 }
@@ -402,7 +398,6 @@ internal sealed class HybridMlKemMethod(string name, Func<ClassicalShare> share,
     }
 }
 
-#if ONECRYPTO_SNTRUP761
 /// <summary>sntrup761x25519-sha512 (draft-josefsson-ntruprime-ssh): the hybrid layout of ML-KEM with SHA-512.</summary>
 internal sealed class HybridSntrupMethod(string name) : KeyExchangeMethod
 {
@@ -506,9 +501,7 @@ internal sealed class HybridSntrupMethod(string name) : KeyExchangeMethod
         public override void Dispose() => _share.Dispose();
     }
 }
-#endif
 
-#if ONECRYPTO_FFDH
 /// <summary>One finite-field key pair over a group (RFC 4253 §8): e and f are mpints, so is K.</summary>
 internal sealed class ModpShare : IDisposable
 {
@@ -646,4 +639,3 @@ internal sealed class GroupExchangeMethod(string name, HashAlgorithmName hash) :
         return best is null ? null : new DhGroup(best.ExportPrime(), best.ExportGenerator());
     }
 }
-#endif

@@ -16,11 +16,7 @@ namespace RecursiveAI.OneSsh.Tests.Legacy;
 /// ONESSH_OPENSSH names an installation.</summary>
 public class LegacyOpenSshTests
 {
-#if ONECRYPTO_FFDH
     private const string OldKex = "diffie-hellman-group1-sha1";
-#else
-    private const string OldKex = "ecdh-sha2-nistp256";
-#endif
 
     [Theory]
     [InlineData("3des-cbc", "hmac-md5")]
@@ -225,9 +221,7 @@ public class LegacyOpenSshTests
             "KexAlgorithms curve25519-sha256\nCiphers chacha20-poly1305@openssh.com");
         SshNegotiationException error = await Assert.ThrowsAsync<SshNegotiationException>(
             () => SshConnection.ConnectAsync(modern.Settings(user) with { Algorithms = fips }).WaitAsync(Servers.Patience));
-        // Where the build lacks ChaCha20-Poly1305 nothing would fix the cipher, so that is what the error reports first.
-        Assert.Equal(SshAlgorithms.IsAvailable("chacha20-poly1305@openssh.com") ? SshAlgorithmCategory.KeyExchange : SshAlgorithmCategory.Cipher,
-            error.Category);
+        Assert.Equal(SshAlgorithmCategory.KeyExchange, error.Category);
     }
 
     [Fact]

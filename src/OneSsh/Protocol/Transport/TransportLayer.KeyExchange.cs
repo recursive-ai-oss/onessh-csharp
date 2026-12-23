@@ -411,10 +411,6 @@ internal sealed partial class TransportLayer
         }
     }
 
-#if !ONECRYPTO_FFDH
-    private static void HandleGroupRequest(Exchange exchange, ReadOnlySpan<byte> payload) =>
-        throw Error("group exchange is not available");
-#else
     private void HandleGroupRequest(Exchange exchange, ReadOnlySpan<byte> payload)
     {
         uint minimum = GroupMinimumBits, maximum = GroupMaximumBits, preferred;
@@ -435,7 +431,6 @@ internal sealed partial class TransportLayer
         SendPayload(new KexDhGexGroupMessage(exchange.Group.Prime, exchange.Group.Generator).ToPayload());
         exchange.Step = Step.ServerInit;
     }
-#endif
 
     private void HandleGroup(Exchange exchange, KexDhGexGroupMessage message)
     {

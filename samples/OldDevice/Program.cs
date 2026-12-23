@@ -10,7 +10,7 @@ if (args is not [string uri, string keyFile, string knownHosts, string command])
 }
 
 // Added after the defaults, so a device that can do better still does. These are weak: keep them to the hosts that need them.
-// A name this build cannot run (the Diffie-Hellman group, without a newer OneCrypto) is left out of the offer.
+// A name this platform cannot run is left out of the offer.
 using SshPublicKeyCredential key = SshCredential.PrivateKeyFile(keyFile);
 SshClientSettings settings = SshClientSettings.For(uri, SshHostKeyVerifiers.KnownHosts(knownHosts), key) with
 {

@@ -1,6 +1,6 @@
 name: interop
 
-# The interoperability matrix (tests/Interop) against every peer, with the published OneCrypto: one job per peer, so that one
+# The interoperability matrix (tests/Interop) against every peer: one job per peer, so that one
 # failure does not hide the others. Started by hand or by a push to check/interop: it takes too long for every push.
 #
 # The job log and the artifacts are public and must never carry a peer's source text. So what a peer's build prints (compiler

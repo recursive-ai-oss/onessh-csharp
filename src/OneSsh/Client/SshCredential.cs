@@ -93,7 +93,7 @@ public abstract class SshCredential
     /// <summary>A credential for the content of a key file whose passphrase is asked for only when the server has accepted the
     /// public key, which an OpenSSH-format file holds in the clear. The opened key is kept, so later connections do not ask
     /// again, until the credential is disposed.</summary>
-    /// <param name="keyFile">The file's content, with an Ed25519, ECDSA or RSA key. An unencrypted one is never asked about.</param>
+    /// <param name="keyFile">The file's content, with an Ed25519, ECDSA, RSA or (for ssh-dss) DSA key. An unencrypted one is never asked about.</param>
     /// <param name="passphrase">Supplies the passphrase in an array that is wiped after use; null gives up. It is called again
     /// after a wrong one, three times in all. When it gives up or throws, the next credential is tried. The time it takes counts
     /// against <see cref="SshLimits.AuthenticationTimeout"/>.</param>
@@ -127,7 +127,7 @@ public abstract class SshCredential
             SshPublicKey publicKey = file.PublicKey ?? ReadPublicKeyFile(publicKeyFile)
                 ?? throw new NotSupportedException("An encrypted PEM key does not show its public key. Give the passphrase itself, "
                     + "or write the public key beside the file: ssh-keygen -y -f <file> > <file>.pub");
-            return publicKey.Type is SshKeyType.Rsa or SshKeyType.Ed25519 or SshKeyType.EcdsaP256 or SshKeyType.EcdsaP384 or SshKeyType.EcdsaP521
+            return publicKey.Type is SshKeyType.Rsa or SshKeyType.Ed25519 or SshKeyType.EcdsaP256 or SshKeyType.EcdsaP384 or SshKeyType.EcdsaP521 or SshKeyType.Dsa
                 ? new SshPublicKeyCredential(new PassphraseSigningKey(file, publicKey, passphrase, attempts), publicKey, certificate) { OwnsKey = true }
                 : throw new NotSupportedException($"A {publicKey.TypeName} key file cannot sign here.");
         }

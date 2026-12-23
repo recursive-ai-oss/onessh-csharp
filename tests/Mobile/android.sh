@@ -4,13 +4,12 @@
 #
 #   tests/Mobile/android.sh SCRATCH-DIRECTORY
 #
-# The app is run as built against the published OneCrypto and, with OneCryptoFeed set to a folder of packages, a second time
-# as built against the OneCrypto from that folder, on the same emulator. The .NET SDK with the android workload is installed
+# The .NET SDK with the android workload is installed
 # into DOTNET_ROOT (default ~/onessh/dotnet-mobile) when it is not there. Needs a JDK 21 (JAVA_HOME), ssh-keygen, python3,
 # /dev/kvm and an Android SDK (ANDROID_HOME, default ~/android-sdk) with platform-tools, the platform the workload builds
 # for, build-tools, the emulator and an x86_64 system image (ANDROID_IMAGE); the SDK is only read. With
 # ONESSH_BUILD_ONLY=1 it stops after the builds, which needs neither the emulator nor /dev/kvm. Logs stay in
-# SCRATCH-DIRECTORY, one folder per build.
+# SCRATCH-DIRECTORY.
 set -eu
 
 scratch=${1:?usage: android.sh SCRATCH-DIRECTORY}
@@ -25,9 +24,7 @@ export DOTNET_ROOT="${DOTNET_ROOT:-$HOME/onessh/dotnet-mobile}"
 export PATH="$DOTNET_ROOT:$sdk/platform-tools:$PATH"
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-21-openjdk-amd64}"
-feed=${OneCryptoFeed:-}
-unset OneCryptoFeed
-variants="published${feed:+ feed}"
+variants=app
 
 free_port() {
     python3 -c 'import socket,sys
@@ -58,12 +55,11 @@ sh "$here/install-dotnet.sh" android "$DOTNET_ROOT" >"$scratch/install-dotnet.lo
     || { tail -20 "$scratch/install-dotnet.log"; echo "FAIL tools"; exit 1; }
 tail -6 "$scratch/install-dotnet.log"
 
-# $1 is the variant; every output of a variant stays in its own folder.
+# $1 is the folder of the scratch directory that takes every output of the build and the run.
 build() (
     out="$scratch/$1"
     mkdir -p "$out"
     export ONESSH_ARTIFACTS="$out/artifacts"
-    [ "$1" = published ] || export OneCryptoFeed="$feed"
     dotnet publish "$here/Android/OneSsh.MobileSmoke.Android.csproj" -c Release "-p:AndroidSdkDirectory=$sdk" \
         "-p:JavaSdkDirectory=$JAVA_HOME" -nologo -v quiet -o "$out/app" >"$out/build-app.log" 2>&1 \
         || { grep -E 'error|warning' "$out/build-app.log" | head -30; echo "FAIL build of the app ($1)"; exit 1; }

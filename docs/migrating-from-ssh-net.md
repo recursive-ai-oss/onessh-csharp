@@ -406,9 +406,8 @@ SshClientSettings oldDevice = settings with
 };
 ```
 
-`SshAlgorithms.Legacy(SshRole.Client)` turns on all of them at once; prefer naming. Some algorithms need a newer OneCrypto than
-the published one, finite-field Diffie-Hellman and AES-CTR among them; `SshAlgorithms.IsAvailable` answers for one name, and
-[algorithms.md](algorithms.md) has the list.
+`SshAlgorithms.Legacy(SshRole.Client)` turns on all of them at once; prefer naming. `SshAlgorithms.IsAvailable` answers for one
+name on this platform, and [algorithms.md](algorithms.md) has the list.
 
 ## Exceptions
 

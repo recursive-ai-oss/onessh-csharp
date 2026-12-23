@@ -165,6 +165,77 @@ public class SignatureTests
         Assert.Equal(certificate, SshSignatures.CertificateAlgorithm(plain));
     }
 
+    // PROTOCOL.u2f "webauthn-sk-ecdsa-sha2-nistp256@openssh.com": the browser's client data is signed instead of the message.
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(0, false)]
+    public void WebAuthnSignatureVerifiesAndNeedsUserPresence(byte flags, bool valid)
+    {
+        const string Algorithm = "webauthn-sk-ecdsa-sha2-nistp256@openssh.com";
+        using var device = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        ECPoint q = device.ExportParameters(false).Q;
+        using var blob = new SshWriter();
+        blob.WriteString("sk-ecdsa-sha2-nistp256@openssh.com");
+        blob.WriteString("nistp256");
+        blob.WriteString((byte[])[4, .. q.X!, .. q.Y!]);
+        blob.WriteString("ssh:");
+        var key = SshPublicKey.Parse(blob.Written);
+        byte[] data = [1, 2, 3];
+        byte[] clientData = System.Text.Encoding.ASCII.GetBytes(
+            $"{{\"type\":\"webauthn.get\",\"challenge\":\"{System.Buffers.Text.Base64Url.EncodeToString(data)}\",\"origin\":\"https://example.test\"}}");
+        byte[] signed = [.. SHA256.HashData("ssh:"u8), flags, 0, 0, 0, 7, .. SHA256.HashData(clientData)];
+        byte[] raw = device.SignData(signed, HashAlgorithmName.SHA256);
+        using var numbers = new SshWriter();
+        numbers.WriteMpint(raw.AsSpan(0, 32));
+        numbers.WriteMpint(raw.AsSpan(32));
+        using var signature = new SshWriter();
+        signature.WriteString(Algorithm);
+        signature.WriteString(numbers.Written);
+        signature.WriteByte(flags);
+        signature.WriteUInt32(7);
+        signature.WriteString("https://example.test");
+        signature.WriteString(clientData);
+        signature.WriteString("");
+
+        Assert.True(SshSignatures.Fits(key, Algorithm));
+        Assert.Equal(valid, SshSignatures.Verify(key, Algorithm, data, signature.Written));
+        Assert.True(SshSignatures.Verify(key, Algorithm, data, signature.Written, out byte? signedFlags));
+        Assert.Equal(flags, signedFlags);
+        Assert.False(SshSignatures.Verify(key, "sk-ecdsa-sha2-nistp256@openssh.com", data, signature.Written));
+        Assert.False(SshSignatures.Verify(key, Algorithm, [1, 2, 4], signature.Written));
+    }
+
+    [Fact]
+    public async Task ADsaKeyFileSignsSshDss()
+    {
+        using var dsa = DSA.Create(1024);
+        using ISigningKey key = (ISigningKey)SshKeyFile.Read(System.Text.Encoding.ASCII.GetBytes(dsa.ExportPkcs8PrivateKeyPem()));
+        SshPublicKeyCredential credential = SshCredential.Key(key);
+        Assert.Equal("ssh-dss", credential.PublicKey.TypeName);
+        byte[] signature = await credential.SignAsync("ssh-dss", new byte[] { 1, 2 });
+
+        Assert.True(SshSignatures.Verify(credential.PublicKey, "ssh-dss", [1, 2], signature));
+        Assert.False(SshSignatures.Verify(credential.PublicKey, "ssh-dss", [1, 3], signature));
+        Assert.False(SshSignatures.Verify(credential.PublicKey, "ssh-dss", [1, 2], signature.AsSpan(0, signature.Length - 1)));
+
+        // Encrypted, with the public key beside it: opened only when it first signs.
+        string path = Path.Combine(Path.GetTempPath(), $"onessh-{Guid.NewGuid():N}.pem");
+        await File.WriteAllTextAsync(path, dsa.ExportEncryptedPkcs8PrivateKeyPem("words", new PbeParameters(PbeEncryptionAlgorithm.Aes256Cbc, HashAlgorithmName.SHA256, 1000)));
+        await File.WriteAllTextAsync(path + ".pub", "ssh-dss " + Convert.ToBase64String(credential.PublicKey.Blob.Span) + "\n");
+        try
+        {
+            SshPublicKeyCredential deferred = SshCredential.PrivateKeyFile(path, _ => ValueTask.FromResult<char[]?>("words".ToCharArray()));
+            using var opened = (IDisposable)deferred.SigningKey;
+            byte[] later = await deferred.SignAsync("ssh-dss", new byte[] { 1, 2 });
+            Assert.True(SshSignatures.Verify(deferred.PublicKey, "ssh-dss", [1, 2], later));
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(path + ".pub");
+        }
+    }
+
     // PROTOCOL.u2f: a security key signs SHA256(application) || flags || counter || SHA256(message).
     [Theory]
     [InlineData(1, true)]

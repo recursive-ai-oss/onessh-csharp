@@ -122,7 +122,7 @@ internal sealed class Scenario(Row row, Lab lab, string work, CancellationToken 
             "ecdsa-sha2-nistp384" => "ecdsa384",
             "ecdsa-sha2-nistp521" => "ecdsa521",
             "rsa-sha2-256" or "rsa-sha2-512" or "ssh-rsa" => "rsa",
-            "ssh-dss" => throw new NotApplicableException("this run makes no DSA host key"),
+            "ssh-dss" => throw new NotApplicableException("DSA host keys run in the device rows"),
             _ => throw new NotApplicableException("needs a security key device"),
         }
         : "ed25519";

@@ -455,6 +455,13 @@ internal sealed partial class AuthenticationLayer
         // no RSA signature we want on it, settles nothing: each is tried, as without one.
         bool settled = advertised.Count > 0 && (!advertised.Contains("ssh-rsa", StringComparer.Ordinal)
             || wanted.Any(a => SshSignatures.BaseAlgorithm(a) is var n && SshSignatures.Fits(key.PublicKey, n) && advertised.Contains(n, StringComparer.Ordinal)));
+        // For the error, should the login fail: a DSA key is not offered at all until ssh-dss is named.
+        if (key.PublicKey.Type == SshKeyType.Dsa && only.IsDefault && !_signatureAlgorithms.Contains("ssh-dss", StringComparer.Ordinal))
+        {
+            AddHint($"A DSA key was not offered: ssh-dss is off because it is weak. To allow it, set {SshAlgorithms.AddInstruction(Options.Algorithms, SshRole.Client, ["ssh-dss"])} "
+                + "in SshClientSettings, write \"PubkeyAcceptedAlgorithms +ssh-dss\" in ssh_config, or give onessh -o PubkeyAcceptedAlgorithms=+ssh-dss.");
+        }
+
         foreach (string algorithm in wanted)
         {
             string name = SshSignatures.BaseAlgorithm(algorithm);

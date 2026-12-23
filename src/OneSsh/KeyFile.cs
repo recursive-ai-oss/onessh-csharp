@@ -77,12 +77,12 @@ internal sealed class KeyFile : IDisposable
                 // RFC 1421 headers, as OpenSSL writes them for an encrypted PKCS #1 or SEC 1 key.
                 if (rest.Contains("Proc-Type:", StringComparison.Ordinal) && rest.Contains("ENCRYPTED", StringComparison.Ordinal))
                 {
-                    return label is "RSA PRIVATE KEY" or "EC PRIVATE KEY"
+                    return label is "RSA PRIVATE KEY" or "EC PRIVATE KEY" or "DSA PRIVATE KEY"
                         ? new KeyFile(content.ToArray(), label.ToString(), legacyEncryption: true)
                         : throw Unreadable();
                 }
 
-                if (label is not ("OPENSSH PRIVATE KEY" or "PRIVATE KEY" or "ENCRYPTED PRIVATE KEY" or "RSA PRIVATE KEY" or "EC PRIVATE KEY"))
+                if (label is not ("OPENSSH PRIVATE KEY" or "PRIVATE KEY" or "ENCRYPTED PRIVATE KEY" or "RSA PRIVATE KEY" or "EC PRIVATE KEY" or "DSA PRIVATE KEY"))
                 {
                     throw Unreadable();
                 }
@@ -161,18 +161,20 @@ internal sealed class KeyFile : IDisposable
             "PRIVATE KEY" => PrivateKeyInfo.Parse(_pem),
             "ENCRYPTED PRIVATE KEY" => EncryptedPrivateKeyInfo.Parse(_pem).Decrypt(passphrase),
             "RSA PRIVATE KEY" => PrivateKeyInfo.FromRsaPrivateKey(_pem),
+            "DSA PRIVATE KEY" => PrivateKeyInfo.FromDsaPrivateKey(_pem),
             _ => PrivateKeyInfo.FromEcPrivateKey(_pem),
         };
     }
 
     private static ISigningKey ToSigningKey(PrivateKeyInfo info)
     {
-        ISigningKey key = info.KeyAlgorithm switch
+        // The key type of ssh-dss (RFC 3279 §2.3.2). Only the ssh-dss algorithm, which is off by default, uses such a key.
+        ISigningKey key = info.Algorithm.Oid == "1.2.840.10040.4.1" ? new DsaSigningKey(info) : info.KeyAlgorithm switch
         {
             KeyAlgorithm.Rsa => PrivateKey.FromRsa(info.ToRsa(), ownsKey: true),
             KeyAlgorithm.EllipticCurve => PrivateKey.FromECDsa(info.ToECDsa(), ownsKey: true),
             KeyAlgorithm.Ed25519 => PrivateKey.FromEd25519(info.ToEd25519(), ownsKey: true),
-            _ => throw new NotSupportedException("Only Ed25519, ECDSA and RSA keys can sign here."),
+            _ => throw new NotSupportedException("Only Ed25519, ECDSA, RSA and DSA keys can sign here."),
         };
         try
         {

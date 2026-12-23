@@ -4,7 +4,7 @@ using RecursiveAI.OneCrypto.Keys;
 namespace RecursiveAI.OneSsh;
 
 /// <summary>Reads private keys: the OpenSSH format, and PEM as <c>ssh-keygen -m PEM</c>, <c>-m PKCS8</c> and OpenSSL write it
-/// (PKCS #1, PKCS #8 and SEC 1, encrypted or not), holding an Ed25519, ECDSA or RSA key. PuTTY files are not read. For a client
+/// (PKCS #1, PKCS #8 and SEC 1, encrypted or not), holding an Ed25519, ECDSA, RSA or (for ssh-dss) DSA key. PuTTY files are not read. For a client
 /// login use <see cref="Client.SshCredential.PrivateKeyFile(string, ReadOnlySpan{char}, RecursiveAI.OneCrypto.Wire.Ssh.SshCertificate?)"/>,
 /// for a server <see cref="Server.SshHostKey.FromFile"/>. Neither call here looks at the file's permissions.</summary>
 public static class SshKeyFile

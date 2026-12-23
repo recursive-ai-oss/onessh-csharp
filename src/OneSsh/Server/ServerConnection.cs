@@ -900,6 +900,11 @@ internal static class HostKeySignature
         }
 
         string name = algorithm.EndsWith(CertificateSuffix, StringComparison.Ordinal) ? algorithm[..^CertificateSuffix.Length] : algorithm;
+        if (name == "ssh-dss" && key.Key is ISshDsaKey dsa)
+        {
+            return await dsa.SignSshAsync(data, cancellationToken).ConfigureAwait(false);
+        }
+
         SshKeyType type = key.PublicKey.Type;
         SignatureSpec? spec = (type, name) switch
         {

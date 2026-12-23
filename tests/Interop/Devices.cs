@@ -31,10 +31,12 @@ internal static partial class Devices
             "HostKeyAlgorithms=ssh-rsa", "PubkeyAcceptedKeyTypes=ssh-rsa"],
         "rsa", "client_rsa");
 
+    // Host key and login both DSA.
+    private static readonly Profile DsaOnly = new("ssh-dss-only", ["HostKeyAlgorithms=ssh-dss", "PubkeyAcceptedKeyTypes=ssh-dss"], "dsa", "client_dsa");
+
     private static Profile[] Of(Peer peer, string direction) => peer.Name switch
     {
-        "openssh-7.4p1" when direction == "client" => [KexSha1, Cbc, Sha1Mac, AllOld, new("ssh-dss-only", ["HostKeyAlgorithms=ssh-dss"], "dsa")],
-        "openssh-7.4p1" => [KexSha1, Cbc, Sha1Mac, AllOld],
+        "openssh-7.4p1" => [KexSha1, Cbc, Sha1Mac, AllOld, DsaOnly],
         // Its algorithms are fixed when it is built: only the host key can be chosen.
         "dropbear-2019.78" when direction == "client" => [SshRsa with { Options = [], Key = "client_rsa" }, new("ssh-dss-only", [], "dsa")],
         _ => [],
@@ -45,12 +47,6 @@ internal static partial class Devices
     public static Task RunAsync(Row row, Lab lab, string work, CancellationToken cancellationToken)
     {
         Profile profile = Of(row.Peer, row.Direction).Single(p => p.Name == row.Name);
-        if (profile.Options.Any(static o => o.Contains("diffie-hellman", StringComparison.Ordinal))
-            && !SshAlgorithms.IsAvailable("diffie-hellman-group14-sha1"))
-        {
-            throw new NotApplicableException("this build has no finite-field DH, so nothing reaches a device with SHA-1 key exchange only");
-        }
-
         return row.Direction == "client" ? ClientAsync(row.Peer, profile, lab, work, cancellationToken)
             : ServerAsync(row.Peer, profile, lab, work, cancellationToken);
     }
@@ -83,14 +79,10 @@ internal static partial class Devices
 
     private static async Task ClientAsync(Peer peer, Profile profile, Lab lab, string work, CancellationToken cancellationToken)
     {
-        bool dsa = profile.HostKey == "dsa";
-        if (dsa)
-        {
-            peer.MakeDsaHostKey(lab);
-        }
+        MakeDsaKeys(peer, profile, lab);
 
         int port = Net.FreePort();
-        var job = new ServerJob { Work = work, Lab = lab, Port = port, HostKeys = [profile.HostKey], Extra = profile.Options };
+        var job = new ServerJob { Work = work, Lab = lab, Port = port, HostKeys = [profile.HostKey], Extra = profile.Options, AuthorizedKeys = AuthorizedKeys(profile, lab, work) };
         Command command = peer.Server(job);
         command.Directory = work;
         await using Child server = Child.Start(command);
@@ -102,21 +94,13 @@ internal static partial class Devices
             Port = port,
             UserName = lab.User,
             Credentials = [SshCredential.Key(SshKeyFile.Read(File.ReadAllBytes(lab.KeyPath(profile.Key))))],
-            HostKeyVerifier = dsa ? SshHostKeyVerifiers.Fingerprint("SHA256:" + new string('A', 43)) : SshHostKeyVerifiers.Fingerprint(lab.Fingerprint("host_" + profile.HostKey)),
+            HostKeyVerifier = SshHostKeyVerifiers.Fingerprint(lab.Fingerprint("host_" + profile.HostKey)),
         };
 
         // Once for each way the error offers: the property, then the ssh_config lines. Each is followed on its own.
         SshAlgorithmPreferences algorithms = settings.Algorithms;
         await FollowAsync(() => RunCommandAsync(settings with { Algorithms = algorithms }, cancellationToken), e =>
         {
-            if (dsa)
-            {
-                // There is no opt-in to name, and the error must not offer one that would not work.
-                Require(e is SshNegotiationException { Category: SshAlgorithmCategory.HostKey, OptIn: null } && !Instruction().IsMatch(e.Message),
-                    "wrong error for a DSA host key: " + e.Message);
-                throw new NotApplicableException("ssh-dss is not available in this build, and the error says so: " + e.Message);
-            }
-
             algorithms = Apply(e.Message, algorithms, SshRole.Client);
             return Task.CompletedTask;
         }).ConfigureAwait(false);
@@ -159,6 +143,32 @@ internal static partial class Devices
         }
     }
 
+    private static void MakeDsaKeys(Peer peer, Profile profile, Lab lab)
+    {
+        if (profile.HostKey == "dsa")
+        {
+            peer.MakeDsaKey(lab, "host_dsa");
+        }
+
+        if (profile.Key == "client_dsa")
+        {
+            peer.MakeDsaKey(lab, "client_dsa");
+        }
+    }
+
+    // The lab's authorized_keys does not list the DSA key, which only some peers can make.
+    private static string AuthorizedKeys(Profile profile, Lab lab, string work)
+    {
+        if (profile.Key != "client_dsa")
+        {
+            return lab.AuthorizedKeys;
+        }
+
+        string path = lab.CopyAuthorizedKeys(work);
+        File.AppendAllText(path, lab.PublicLine(profile.Key) + "\n");
+        return path;
+    }
+
     private static async Task RunCommandAsync(SshClientSettings settings, CancellationToken cancellationToken)
     {
         await using SshConnection connection = await SshConnection.ConnectAsync(settings, cancellationToken).ConfigureAwait(false);
@@ -168,11 +178,15 @@ internal static partial class Devices
 
     private static async Task ServerAsync(Peer peer, Profile profile, Lab lab, string work, CancellationToken cancellationToken)
     {
+        MakeDsaKeys(peer, profile, lab);
+        string hostKey = profile.HostKey == "dsa" ? "dsa" : "rsa";
+        string authorizedKeys = AuthorizedKeys(profile, lab, work);
+
         var audit = new Audit();
         var settings = new SshServerSettings
         {
-            HostKeys = [new SshHostKey(SshKeyFile.Read(File.ReadAllBytes(lab.KeyPath("host_rsa"))))],
-            Authenticator = SshAuthenticators.AuthorizedKeys(lab.AuthorizedKeys),
+            HostKeys = [new SshHostKey(SshKeyFile.Read(File.ReadAllBytes(lab.KeyPath("host_" + hostKey))))],
+            Authenticator = SshAuthenticators.AuthorizedKeys(authorizedKeys),
             Policy = new SshSessionPolicy { AllowExec = true },
             Exec = static (_, _) => Task.FromResult(7),
             Audit = audit,
@@ -192,7 +206,7 @@ internal static partial class Devices
                 Operation = "exec",
                 Arguments = ["true"],
                 Key = profile.Key,
-                HostKey = "rsa",
+                HostKey = hostKey,
                 Extra = profile.Options,
             });
             command.Directory = work;

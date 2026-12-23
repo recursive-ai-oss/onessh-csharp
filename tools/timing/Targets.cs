@@ -130,15 +130,9 @@ internal static class Targets
         foreach ((string cipher, string? mac) in new (string, string?)[]
         {
             ("aes128-gcm@openssh.com", null),
-#if ONECRYPTO_CHACHA20_POLY1305
             ("chacha20-poly1305@openssh.com", null),
-#endif
-#if ONECRYPTO_AES_CTR
             ("aes128-ctr", "hmac-sha2-256"), ("aes128-ctr", "hmac-sha2-256" + Etm), ("aes128-ctr", "hmac-sha2-512" + Etm),
-#if ONECRYPTO_UMAC
             ("aes128-ctr", "umac-64@openssh.com"), ("aes128-ctr", "umac-128" + Etm),
-#endif
-#endif
             ("aes128-cbc", "hmac-sha2-256"), ("aes128-cbc", "hmac-sha2-256" + Etm),
         })
         {

@@ -1,6 +1,6 @@
 name: mobile
 
-# The client in a real app on an Android emulator and an iOS simulator (tests/Mobile), against the published OneCrypto.
+# The client in a real app on an Android emulator and an iOS simulator (tests/Mobile).
 # Started by hand or by a push to check/mobile: it downloads mobile workloads and system images, which is too slow for every push.
 on:
   workflow_dispatch:

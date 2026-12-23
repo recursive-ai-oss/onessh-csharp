@@ -98,10 +98,8 @@ public partial class LegacyNegotiationTests
     [InlineData(SshAlgorithmCategory.Cipher, "aes192-cbc")]
     [InlineData(SshAlgorithmCategory.Mac, "hmac-md5")]
     [InlineData(SshAlgorithmCategory.Mac, "hmac-sha1-96-etm@openssh.com")]
-#if ONECRYPTO_FFDH
     [InlineData(SshAlgorithmCategory.KeyExchange, "diffie-hellman-group1-sha1")]
     [InlineData(SshAlgorithmCategory.KeyExchange, "diffie-hellman-group-exchange-sha1")]
-#endif
     public void APeerWithOnlyALegacyAlgorithmConnectsOnceTheNamedOneIsAdded(SshAlgorithmCategory category, string legacy)
     {
         SshAlgorithmPreferences Only(SshAlgorithmPreferences set) => category switch

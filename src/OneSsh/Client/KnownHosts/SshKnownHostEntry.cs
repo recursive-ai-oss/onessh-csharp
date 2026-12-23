@@ -256,7 +256,7 @@ public sealed class SshKnownHostEntry
                 return false;
             }
 
-            if (type is "ssh-rsa" or "ssh-ed25519" or "ecdsa-sha2-nistp256" or "ecdsa-sha2-nistp384" or "ecdsa-sha2-nistp521"
+            if (type is "ssh-rsa" or "ssh-dss" or "ssh-ed25519" or "ecdsa-sha2-nistp256" or "ecdsa-sha2-nistp384" or "ecdsa-sha2-nistp521"
                 or "sk-ssh-ed25519@openssh.com" or "sk-ecdsa-sha2-nistp256@openssh.com")
             {
                 _ = SshPublicKey.Parse(blob);

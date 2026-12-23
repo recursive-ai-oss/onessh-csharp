@@ -60,24 +60,6 @@ internal static class BrowserSsh
         await Log($"offered macs: {string.Join(',', offered.Macs)}");
         await Unsupported();
 
-        if (offered.Ciphers.IsEmpty)
-        {
-            // Nothing to encrypt with: what is left to show is that the failure says so.
-            await Case("no usable cipher is a typed negotiation error", async () =>
-            {
-                try
-                {
-                    await using SshConnection connection = await Connect(Settings());
-                    throw new InvalidOperationException("connected without a cipher");
-                }
-                catch (SshNegotiationException e)
-                {
-                    return e.Message;
-                }
-            });
-            return;
-        }
-
         await Case("publickey login, command, output and exit status", async () =>
         {
             await using SshConnection connection = await Connect(Settings());
@@ -361,11 +343,6 @@ internal static class BrowserSsh
             new RecursiveAI.OneSsh.Terminal.SshProcessRequest()).AsTask());
         await Lacks("console", () => Task.FromResult(RecursiveAI.OneSsh.Terminal.SshConsole.Open()));
 #pragma warning restore CA1416
-
-        if (SshAlgorithms.Available(SshAlgorithms.Default(SshRole.Client)).Ciphers.IsEmpty)
-        {
-            return;
-        }
 
 #pragma warning disable CA1416
         await using SshConnection connection = await Connect(Settings());

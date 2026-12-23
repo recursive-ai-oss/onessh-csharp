@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using RecursiveAI.OneCrypto;
 using RecursiveAI.OneCrypto.Keys;
+using RecursiveAI.OneCrypto.Policy;
 using RecursiveAI.OneCrypto.Primitives;
 using RecursiveAI.OneCrypto.Wire.Ssh;
 using RecursiveAI.OneSsh.Messages;
@@ -15,9 +16,11 @@ internal static class SshSignatures
     private const string CertificateSuffix = "-cert-v01@openssh.com";
     private const string OpenSshSuffix = "@openssh.com";
 
-    // sshd_config(5) RequiredRSASize defaults to 1024; the upper bound keeps verification cost bounded before authentication.
-    private const int MinimumRsaBits = 1024;
-    private const int MaximumRsaBits = 16384;
+    private const string WebAuthn = "webauthn-sk-ecdsa-sha2-nistp256@openssh.com";
+
+    // sshd_config(5) RequiredRSASize defaults to 1024. ssh-dss is allowed here because the algorithm lists, not the verifier,
+    // decide whether it is offered at all.
+    private static readonly CryptoPolicy Policy = CryptoPolicy.Standard with { MinRsaBitsVerify = 1024, AllowSshDss = true };
 
     /// <summary>The user presence flag of a security key signature (<c>PROTOCOL.u2f</c>).</summary>
     public const byte UserPresent = 0x01;
@@ -40,9 +43,13 @@ internal static class SshSignatures
         (baseAlgorithm.EndsWith(OpenSshSuffix, StringComparison.Ordinal) ? baseAlgorithm[..^OpenSshSuffix.Length] : baseAlgorithm) + CertificateSuffix;
 
     /// <summary>True when a key of this type can make signatures of the algorithm.</summary>
-    public static bool Fits(SshPublicKey key, string baseAlgorithm) => key.Type == SshKeyType.Rsa
-        ? baseAlgorithm is "rsa-sha2-512" or "rsa-sha2-256" or "ssh-rsa"
-        : baseAlgorithm == key.TypeName;
+    public static bool Fits(SshPublicKey key, string baseAlgorithm) => key.Type switch
+    {
+        SshKeyType.Rsa => baseAlgorithm is "rsa-sha2-512" or "rsa-sha2-256" or "ssh-rsa",
+        // A security key may also sign through a browser (PROTOCOL.u2f "webauthn-sk-ecdsa-sha2-nistp256@openssh.com").
+        SshKeyType.SkEcdsaP256 => baseAlgorithm == key.TypeName || baseAlgorithm == WebAuthn,
+        _ => baseAlgorithm == key.TypeName,
+    };
 
     /// <summary>As the other overload, but a security key signature passes without its user having been present, and
     /// <paramref name="securityKeyFlags"/> is what it signed (null for other keys). For a caller that decides about presence.</summary>
@@ -56,6 +63,21 @@ internal static class SshSignatures
 
         try
         {
+            // ECDSA stays here: OneCrypto's SSH verification needs the platform's ECDSA, which a browser does not have.
+            bool ecdsa = key.Type is SshKeyType.EcdsaP256 or SshKeyType.EcdsaP384 or SshKeyType.EcdsaP521
+                || (key.Type == SshKeyType.SkEcdsaP256 && baseAlgorithm == key.TypeName);
+            if (!ecdsa)
+            {
+                SshSignatureCheck check = key.VerifySignature(data, signatureBlob, [baseAlgorithm], Policy);
+                if (check.Status != SshSignatureStatus.Valid)
+                {
+                    return false;
+                }
+
+                securityKeyFlags = check.Flags;
+                return true;
+            }
+
             var reader = new SshReader(signatureBlob, "SSH signature");
             if (reader.ReadAscii() != baseAlgorithm)
             {
@@ -63,7 +85,7 @@ internal static class SshSignatures
             }
 
             ReadOnlySpan<byte> signature = reader.ReadString();
-            if (key.Type is SshKeyType.SkEd25519 or SshKeyType.SkEcdsaP256)
+            if (key.Type == SshKeyType.SkEcdsaP256)
             {
                 return VerifySecurityKey(key, data, signature, ref reader, out securityKeyFlags);
             }
@@ -71,12 +93,9 @@ internal static class SshSignatures
             reader.ThrowIfNotEmpty();
             return key.Type switch
             {
-                SshKeyType.Ed25519 => signature.Length == 64 && Ed25519.Verify(key.Ed25519Key.Span, data, signature),
-                SshKeyType.Rsa => VerifyRsa(key, baseAlgorithm, data, signature),
                 SshKeyType.EcdsaP256 => VerifyEcdsa(key, HashAlgorithmName.SHA256, 32, data, signature),
                 SshKeyType.EcdsaP384 => VerifyEcdsa(key, HashAlgorithmName.SHA384, 48, data, signature),
-                SshKeyType.EcdsaP521 => VerifyEcdsa(key, HashAlgorithmName.SHA512, 66, data, signature),
-                _ => false,
+                _ => VerifyEcdsa(key, HashAlgorithmName.SHA512, 66, data, signature),
             };
         }
         catch (Exception e) when (e is FormatException or ArgumentException or CryptographicException or NotSupportedException or OverflowException)
@@ -98,6 +117,11 @@ internal static class SshSignatures
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(algorithm);
         string name = BaseAlgorithm(algorithm);
+        if (name == "ssh-dss" && key is ISshDsaKey dsa)
+        {
+            return await dsa.SignSshAsync(data, cancellationToken).ConfigureAwait(false);
+        }
+
         SignatureSpec spec = name switch
         {
             "ssh-ed25519" => SignatureSpec.Ed25519(),
@@ -166,26 +190,6 @@ internal static class SshSignatures
         writer.WriteString(method);
     }
 
-    private static bool VerifyRsa(SshPublicKey key, string algorithm, ReadOnlySpan<byte> data, ReadOnlySpan<byte> signature)
-    {
-        int length = key.RsaModulus.Span.TrimStart((byte)0).Length;
-        if (key.KeySizeBits is < MinimumRsaBits or > MaximumRsaBits || signature.IsEmpty || signature.Length > length)
-        {
-            return false;
-        }
-
-        // Some senders drop leading zero bytes of the integer; RFC 8017 verification wants the modulus length.
-        var padded = new byte[length];
-        signature.CopyTo(padded.AsSpan(length - signature.Length));
-        HashAlgorithmName hash = algorithm switch
-        {
-            "rsa-sha2-256" => HashAlgorithmName.SHA256,
-            "rsa-sha2-512" => HashAlgorithmName.SHA512,
-            _ => HashAlgorithmName.SHA1,
-        };
-        return SignatureSpec.RsaPkcs1(hash).Verify(key.ToPublicKeyInfo(), data, padded).Status == SignatureStatus.Valid;
-    }
-
     private static bool VerifyEcdsa(SshPublicKey key, HashAlgorithmName hash, int size, ReadOnlySpan<byte> data, ReadOnlySpan<byte> signature)
     {
         var reader = new SshReader(signature, "SSH ECDSA signature");
@@ -225,11 +229,6 @@ internal static class SshSignatures
         signed[32] = flags;
         BinaryPrimitives.WriteUInt32BigEndian(signed.AsSpan(33), counter);
         SHA256.HashData(data, signed.AsSpan(37));
-
-        if (key.Type == SshKeyType.SkEd25519)
-        {
-            return signature.Length == 64 && Ed25519.Verify(key.Ed25519Key.Span, signed, signature);
-        }
 
         using var writer = new SshWriter();
         writer.WriteString("ecdsa-sha2-nistp256");

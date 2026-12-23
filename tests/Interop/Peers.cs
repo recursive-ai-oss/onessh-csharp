@@ -68,6 +68,9 @@ internal sealed class ServerJob
 
     public string[] HostKeys { get; set; } = ["ed25519"];
 
+    /// <summary>The server's authorized_keys file, when it is not the lab's. OpenSSH only.</summary>
+    public string? AuthorizedKeys { get; init; }
+
     public bool HostCertificate { get; set; }
 
     public Pin? Pin { get; set; }
@@ -97,8 +100,8 @@ internal abstract class Peer(string name)
     /// <summary>True for a peer that makes and takes RSA signatures with SHA-1 only.</summary>
     public virtual bool Sha1RsaOnly => false;
 
-    /// <summary>Makes the DSA host key <c>host_dsa</c>, which the system's tools no longer can.</summary>
-    public virtual void MakeDsaHostKey(Lab lab) => throw new NotApplicableException($"{Name} makes no DSA key here");
+    /// <summary>Makes a DSA key, which the system's tools no longer can.</summary>
+    public virtual void MakeDsaKey(Lab lab, string name) => throw new NotApplicableException($"{Name} makes no DSA key here");
 
     public virtual bool HasClient => true;
 
@@ -179,11 +182,11 @@ internal sealed class OpenSshPeer(string name, string root, string version) : Pe
 
     private string Bin(string program) => Path.Combine(root, "bin", program);
 
-    public override void MakeDsaHostKey(Lab lab)
+    public override void MakeDsaKey(Lab lab, string name)
     {
-        if (!File.Exists(lab.KeyPath("host_dsa")))
+        if (!File.Exists(lab.KeyPath(name)))
         {
-            Lab.Run(Bin("ssh-keygen"), "-q", "-t", "dsa", "-N", "", "-C", "host_dsa-interop-test-key", "-f", lab.KeyPath("host_dsa"));
+            Lab.Run(Bin("ssh-keygen"), "-q", "-t", "dsa", "-N", "", "-C", name + "-interop-test-key", "-f", lab.KeyPath(name));
         }
     }
 
@@ -231,7 +234,7 @@ internal sealed class OpenSshPeer(string name, string root, string version) : Pe
         {
             $"Port {job.Port}",
             "ListenAddress 127.0.0.1",
-            $"AuthorizedKeysFile {lab.AuthorizedKeys}",
+            $"AuthorizedKeysFile {job.AuthorizedKeys ?? lab.AuthorizedKeys}",
             $"TrustedUserCAKeys {lab.PublicPath("ca")}",
             $"PidFile {Path.Combine(job.Work, "sshd.pid")}",
             "StrictModes no",
@@ -474,12 +477,18 @@ internal sealed class DropbearPeer(string name, string root) : Peer(name)
 
     public override bool Sha1RsaOnly => _old;
 
-    public override void MakeDsaHostKey(Lab lab)
+    public override void MakeDsaKey(Lab lab, string name)
     {
-        string path = lab.KeyPath("host_dsa") + ".dropbear";
+        string path = lab.KeyPath(name) + ".dropbear";
         if (!File.Exists(path))
         {
             Lab.Run(Program("dropbearkey"), "-t", "dss", "-f", path);
+
+            // The driver pins the key by the public line, which dropbearkey prints.
+            var print = new System.Diagnostics.ProcessStartInfo(Program("dropbearkey"), ["-y", "-f", path]) { RedirectStandardOutput = true };
+            using System.Diagnostics.Process printing = System.Diagnostics.Process.Start(print)!;
+            File.WriteAllText(lab.PublicPath(name), printing.StandardOutput.ReadToEnd().Split('\n').First(static l => l.StartsWith("ssh-dss ", StringComparison.Ordinal)) + "\n");
+            printing.WaitForExit();
         }
     }
 

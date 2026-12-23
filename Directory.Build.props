@@ -29,44 +29,11 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 
-  <PropertyGroup Label="OneCrypto from a local folder">
-    <!-- To build against a OneCrypto that is not on nuget.org yet, set OneCryptoFeed (a property or an environment variable) to a folder
-         holding its packages. That folder becomes a restore source, OneCryptoVersion picks the prerelease in it, and the switches for the
-         pieces that prerelease has are turned on. Unset, the build uses the published package with every switch off. -->
-    <OneCryptoVersion Condition="'$(OneCryptoVersion)' == '' and '$(OneCryptoFeed)' == ''">1.1.0</OneCryptoVersion>
-    <OneCryptoVersion Condition="'$(OneCryptoVersion)' == ''">1.1.0-ssh.1</OneCryptoVersion>
+  <PropertyGroup Label="OneCrypto">
+    <!-- To build against a OneCrypto from a local folder, set OneCryptoFeed (a property or an environment variable) to the folder
+         holding its packages, which becomes a restore source, and OneCryptoVersion to the version there if it is not this one. -->
+    <OneCryptoVersion Condition="'$(OneCryptoVersion)' == ''">1.1.0</OneCryptoVersion>
     <RestoreAdditionalProjectSources Condition="'$(OneCryptoFeed)' != ''">$(RestoreAdditionalProjectSources);$(OneCryptoFeed)</RestoreAdditionalProjectSources>
-    <OneCryptoChaCha20Poly1305 Condition="'$(OneCryptoChaCha20Poly1305)' == ''">true</OneCryptoChaCha20Poly1305>
-    <OneCryptoAesCtr Condition="'$(OneCryptoAesCtr)' == ''">true</OneCryptoAesCtr>
-    <OneCryptoUmac Condition="'$(OneCryptoUmac)' == ''">true</OneCryptoUmac>
-    <OneCryptoFiniteFieldDh Condition="'$(OneCryptoFiniteFieldDh)' == ''">true</OneCryptoFiniteFieldDh>
-    <OneCryptoSntrup761 Condition="'$(OneCryptoSntrup761)' == ''">true</OneCryptoSntrup761>
-  </PropertyGroup>
-
-  <PropertyGroup Label="OneCrypto pieces">
-    <!-- Each property turns on the code that needs a OneCrypto feature which is not in the published package referenced below. They are all
-         off by default, so a release build on published OneCrypto leaves those algorithms and features out. Set one to true (for example
-         -p:OneCryptoAesCtr=true) only together with a OneCrypto package that has the piece. -->
-    <OneCryptoChaCha20Poly1305 Condition="'$(OneCryptoChaCha20Poly1305)' == ''">false</OneCryptoChaCha20Poly1305>
-    <OneCryptoAesCtr Condition="'$(OneCryptoAesCtr)' == ''">false</OneCryptoAesCtr>
-    <OneCryptoUmac Condition="'$(OneCryptoUmac)' == ''">false</OneCryptoUmac>
-    <OneCryptoFiniteFieldDh Condition="'$(OneCryptoFiniteFieldDh)' == ''">false</OneCryptoFiniteFieldDh>
-    <OneCryptoSntrup761 Condition="'$(OneCryptoSntrup761)' == ''">false</OneCryptoSntrup761>
-    <OneCryptoAgentResponder Condition="'$(OneCryptoAgentResponder)' == ''">false</OneCryptoAgentResponder>
-    <OneCryptoCertificateAuthority Condition="'$(OneCryptoCertificateAuthority)' == ''">false</OneCryptoCertificateAuthority>
-    <OneCryptoFido Condition="'$(OneCryptoFido)' == ''">false</OneCryptoFido>
-    <OneCryptoSshDsa Condition="'$(OneCryptoSshDsa)' == ''">false</OneCryptoSshDsa>
-    <OneCryptoWebAuthnSignatures Condition="'$(OneCryptoWebAuthnSignatures)' == ''">false</OneCryptoWebAuthnSignatures>
-    <DefineConstants Condition="'$(OneCryptoChaCha20Poly1305)' == 'true'">$(DefineConstants);ONECRYPTO_CHACHA20_POLY1305</DefineConstants>
-    <DefineConstants Condition="'$(OneCryptoAesCtr)' == 'true'">$(DefineConstants);ONECRYPTO_AES_CTR</DefineConstants>
-    <DefineConstants Condition="'$(OneCryptoUmac)' == 'true'">$(DefineConstants);ONECRYPTO_UMAC</DefineConstants>
-    <DefineConstants Condition="'$(OneCryptoFiniteFieldDh)' == 'true'">$(DefineConstants);ONECRYPTO_FFDH</DefineConstants>
-    <DefineConstants Condition="'$(OneCryptoSntrup761)' == 'true'">$(DefineConstants);ONECRYPTO_SNTRUP761</DefineConstants>
-    <DefineConstants Condition="'$(OneCryptoAgentResponder)' == 'true'">$(DefineConstants);ONECRYPTO_AGENT_RESPONDER</DefineConstants>
-    <DefineConstants Condition="'$(OneCryptoCertificateAuthority)' == 'true'">$(DefineConstants);ONECRYPTO_CA_KRL</DefineConstants>
-    <DefineConstants Condition="'$(OneCryptoFido)' == 'true'">$(DefineConstants);ONECRYPTO_FIDO</DefineConstants>
-    <DefineConstants Condition="'$(OneCryptoSshDsa)' == 'true'">$(DefineConstants);ONECRYPTO_SSH_DSA</DefineConstants>
-    <DefineConstants Condition="'$(OneCryptoWebAuthnSignatures)' == 'true'">$(DefineConstants);ONECRYPTO_WEBAUTHN</DefineConstants>
   </PropertyGroup>
 
   <PropertyGroup Label="Package validation">

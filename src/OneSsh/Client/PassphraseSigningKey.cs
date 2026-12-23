@@ -10,7 +10,7 @@ namespace RecursiveAI.OneSsh.Client;
 /// accepts. The opened key is kept until disposal.</summary>
 internal sealed class PassphraseSigningKey(
     KeyFile file, SshPublicKey publicKey, Func<CancellationToken, ValueTask<char[]?>> passphrase,
-    int attempts = PassphraseSigningKey.DefaultAttempts) : ISigningKey
+    int attempts = PassphraseSigningKey.DefaultAttempts) : ISigningKey, ISshDsaKey
 {
     // ssh_config(5) NumberOfPasswordPrompts.
     internal const int DefaultAttempts = 3;
@@ -32,17 +32,30 @@ internal sealed class PassphraseSigningKey(
 
     public async ValueTask<byte[]> SignAsync(ReadOnlyMemory<byte> data, SignatureSpec spec, CancellationToken cancellationToken = default)
     {
+        ISigningKey opened = await OpenedAsync(cancellationToken).ConfigureAwait(false);
+        return await opened.SignAsync(data, spec, cancellationToken).ConfigureAwait(false);
+    }
+
+    // The file is opened once; signing itself is left to the opened key, which may be used by several connections at once.
+    private async ValueTask<ISigningKey> OpenedAsync(CancellationToken cancellationToken)
+    {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            _opened ??= await OpenAsync(cancellationToken).ConfigureAwait(false);
-            return await _opened.SignAsync(data, spec, cancellationToken).ConfigureAwait(false);
+            return _opened ??= await OpenAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    public async ValueTask<byte[]> SignSshAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
+    {
+        ISshDsaKey dsa = await OpenedAsync(cancellationToken).ConfigureAwait(false) as ISshDsaKey
+            ?? throw new CryptographicException("The key file does not hold a DSA key.");
+        return await dsa.SignSshAsync(data, cancellationToken).ConfigureAwait(false);
     }
 
     public byte[] Sign(ReadOnlySpan<byte> data, SignatureSpec spec) => SignAsync(data.ToArray(), spec).AsTask().GetAwaiter().GetResult();

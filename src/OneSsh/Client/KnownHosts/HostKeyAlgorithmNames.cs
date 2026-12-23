@@ -17,7 +17,7 @@ internal static class HostKeyAlgorithmNames
     public static IReadOnlyList<string> KeyTypes { get; } =
     [
         "ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "ssh-rsa",
-        "sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com",
+        "sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com", "ssh-dss",
     ];
 
     /// <summary>Every certificate algorithm: an authority's key type says nothing about the host's.</summary>
@@ -26,6 +26,12 @@ internal static class HostKeyAlgorithmNames
     /// <summary>The plain and certificate names for a key of this type; none for a type this library cannot use.</summary>
     public static IReadOnlyList<string> ForKeyType(string keyType)
     {
+        // No ssh-dss certificates: the algorithm lists have none.
+        if (keyType == "ssh-dss")
+        {
+            return [keyType];
+        }
+
         string[] names = keyType switch
         {
             "ssh-rsa" => ["rsa-sha2-512", "rsa-sha2-256", "ssh-rsa"],

@@ -51,15 +51,14 @@ OneCrypto implements itself.
 
 | | In a browser |
 |---|---|
-| Key exchange | `mlkem768x25519-sha256`, `curve25519-sha256`; with a OneCrypto that has them, `sntrup761x25519-sha512` and finite-field DH. No NIST-curve ECDH. |
+| Key exchange | `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `curve25519-sha256`, finite-field DH. No NIST-curve ECDH. |
 | Host keys | Ed25519, ECDSA, RSA and their certificates are all verified. |
-| Ciphers | `chacha20-poly1305@openssh.com` only, and only with a OneCrypto that has ChaCha20-Poly1305. No AES in any mode. |
+| Ciphers | `chacha20-poly1305@openssh.com` only. No AES in any mode. |
 | MACs | None is needed: the one cipher authenticates itself. |
 | Compression | `zlib@openssh.com`, `zlib`. |
 
-**With published OneCrypto 1.0.1 there is no cipher, so a browser cannot connect**: connecting throws
-`SshNegotiationException` for the cipher category, with an empty "Offered here" list. The server must also speak strict key
-exchange (OpenSSH 9.6 and later, and patched older ones), because ChaCha20-Poly1305 is withheld from peers without it.
+The server must therefore offer ChaCha20-Poly1305 and speak strict key exchange (OpenSSH 9.6 and later, and patched older
+ones), because that cipher is withheld from peers without it.
 
 ## Logging in
 

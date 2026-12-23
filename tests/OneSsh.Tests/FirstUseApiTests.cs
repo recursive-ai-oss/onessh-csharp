@@ -97,12 +97,14 @@ public sealed class FirstUseApiTests : IDisposable
     public void AFormThatCannotBeReadNamesTheConversion()
     {
         NotSupportedException no = Assert.Throws<NotSupportedException>(
-            () => SshKeyFile.Read("-----BEGIN DSA PRIVATE KEY-----\nAAAA\n-----END DSA PRIVATE KEY-----\n"u8));
+            () => SshKeyFile.Read("-----BEGIN OTHER PRIVATE KEY-----\nAAAA\n-----END OTHER PRIVATE KEY-----\n"u8));
         Assert.Contains("ssh-keygen -p -f", no.Message, StringComparison.Ordinal);
         Assert.Throws<SshParseException>(() => SshKeyFile.Read("-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"u8));
         Assert.Throws<SshParseException>(() => SshKeyFile.Read("-----BEGIN RSA PRIVATE KEY-----\n???\n"u8));
         Assert.Throws<SshParseException>(() => SshKeyFile.Read("ssh-ed25519 AAAA"u8));
         Assert.Throws<SshParseException>(() => SshKeyFile.Read(new byte[70_000]));
+        Assert.Throws<SshParseException>(
+            () => SshKeyFile.Read("-----BEGIN DSA PRIVATE KEY-----\nAAAA\n-----END DSA PRIVATE KEY-----\n"u8));
     }
 
     [Theory]

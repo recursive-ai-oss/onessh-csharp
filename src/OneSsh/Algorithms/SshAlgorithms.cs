@@ -245,8 +245,8 @@ public static class SshAlgorithms
             || hostKeyAlgorithms.Contains(name.Replace("@openssh.com", string.Empty, StringComparison.Ordinal) + Cert));
     }
 
-    /// <summary>True when this build can run the algorithm on this platform. Some need a primitive that the referenced OneCrypto
-    /// package does not have yet; in a browser only the managed primitives, hashes and HMAC-SHA exist. Unknown names are false.</summary>
+    /// <summary>True when this build can run the algorithm on this platform. In a browser only the managed
+    /// primitives, hashes and HMAC-SHA exist. Unknown names are false.</summary>
     public static bool IsAvailable(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -268,28 +268,14 @@ public static class SshAlgorithms
             "hmac-md5" or "hmac-md5-etm@openssh.com" or "hmac-md5-96" or "hmac-md5-96-etm@openssh.com" => platform,
             "aes128-gcm@openssh.com" or "aes256-gcm@openssh.com" => platform && AesGcm.IsSupported,
             "aes128-cbc" or "aes192-cbc" or "aes256-cbc" or "3des-cbc" => platform,
-#if ONECRYPTO_CHACHA20_POLY1305
             "chacha20-poly1305@openssh.com" => true,
-#endif
-#if ONECRYPTO_AES_CTR
             "aes128-ctr" or "aes192-ctr" or "aes256-ctr" => platform,
-#endif
-#if ONECRYPTO_UMAC
             "umac-64@openssh.com" or "umac-128@openssh.com" or "umac-64-etm@openssh.com" or "umac-128-etm@openssh.com" => platform,
-#endif
-#if ONECRYPTO_FFDH
             "diffie-hellman-group-exchange-sha256" or "diffie-hellman-group14-sha256" or "diffie-hellman-group16-sha512" or "diffie-hellman-group18-sha512" => true,
             "diffie-hellman-group-exchange-sha1" or "diffie-hellman-group14-sha1" or "diffie-hellman-group1-sha1" => true,
-#endif
-#if ONECRYPTO_SNTRUP761
             "sntrup761x25519-sha512" or "sntrup761x25519-sha512@openssh.com" => true,
-#endif
-#if ONECRYPTO_SSH_DSA
-            "ssh-dss" => true,
-#endif
-#if ONECRYPTO_WEBAUTHN
+            "ssh-dss" => platform,
             "webauthn-sk-ecdsa-sha2-nistp256@openssh.com" or "webauthn-sk-ecdsa-sha2-nistp256" + Cert => platform,
-#endif
             _ => false,
         };
     }

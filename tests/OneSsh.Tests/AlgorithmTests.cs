@@ -50,30 +50,14 @@ public class AlgorithmTests
         Assert.Equal(new MacSpec("umac-128-etm@openssh.com", 16, 16, true), MacSpec.Find("umac-128-etm@openssh.com"));
     }
 
-#if !ONECRYPTO_CHACHA20_POLY1305 && !ONECRYPTO_AES_CTR && !ONECRYPTO_UMAC && !ONECRYPTO_FFDH && !ONECRYPTO_SNTRUP761
     [Fact]
-    public void AlgorithmsWithoutAPublishedPrimitiveAreNotOffered()
-    {
-        SshAlgorithmPreferences offered = SshAlgorithms.Available(SshAlgorithms.Legacy(SshRole.Client));
-        foreach (string name in (string[])["chacha20-poly1305@openssh.com", "aes128-ctr", "umac-64@openssh.com", "sntrup761x25519-sha512", "diffie-hellman-group14-sha256", "ssh-dss", "webauthn-sk-ecdsa-sha2-nistp256@openssh.com"])
-        {
-            Assert.DoesNotContain(name, Names(offered));
-        }
-
-        Assert.Equal("mlkem768x25519-sha256", offered.KeyExchange[0]);
-        Assert.NotEmpty(offered.Ciphers);
-        Assert.NotEmpty(offered.HostKey);
-    }
-#else
-    [Fact]
-    public void AlgorithmsBehindTheSwitchesAreOffered()
+    public void EveryDefaultAlgorithmRunsHere()
     {
         SshAlgorithmPreferences offered = SshAlgorithms.Available(SshAlgorithms.Default(SshRole.Client));
         Assert.Equal(ClientKex, string.Join(',', offered.KeyExchange));
         Assert.Equal(Ciphers, string.Join(',', offered.Ciphers));
         Assert.Equal(Macs, string.Join(',', offered.Macs));
     }
-#endif
 
     [Theory]
     [InlineData(SshRole.Client)]

@@ -110,13 +110,16 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
   algorithm lists, permissions) and reports each value with its source.
 - The transport protocol for both roles: identification, binary packets, key exchange and rekey, strict key exchange, extension
   negotiation, `zlib` and `zlib@openssh.com`, keepalive, ping and disconnect.
-- Key exchange: `mlkem768x25519-sha256`, `mlkem768nistp256-sha256`, `curve25519-sha256`, the NIST-curve ECDH methods, and, with
-  a newer OneCrypto, `sntrup761x25519-sha512`, the MODP groups and group exchange.
-- Packet protection: AES-GCM, AES-CBC, HMAC, and, with a newer OneCrypto, ChaCha20-Poly1305, AES-CTR and UMAC.
+- Key exchange: `mlkem768x25519-sha256`, `mlkem768nistp256-sha256`, `curve25519-sha256`, the NIST-curve ECDH methods, `sntrup761x25519-sha512`, the MODP groups and group exchange.
+- Packet protection: AES-GCM, AES-CBC, HMAC, ChaCha20-Poly1305, AES-CTR and UMAC.
 - The `OneCryptoFeed` build property for building against a OneCrypto package from a local folder.
+- `ssh-dss` host keys and logins with key files, off unless named.
+- `webauthn-sk-ecdsa-sha2-nistp256@openssh.com` signatures of security keys are verified.
 
 ### Changed
 
+- Built on OneCrypto 1.1.0, so `chacha20-poly1305@openssh.com`, AES-CTR, UMAC, `sntrup761x25519-sha512` and finite-field
+  Diffie-Hellman are offered as the algorithm sets say, and a browser can connect.
 - Less memory is allocated for each connection, each command and each block of data moved.
 - Server: after refusing a shell or command, the session channel is closed, so that clients which ignore the refusal end
   instead of waiting for ever. The client still reports the refusal as before.

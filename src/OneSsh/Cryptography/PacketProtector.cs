@@ -1,9 +1,7 @@
 using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
-#if ONECRYPTO_CHACHA20_POLY1305 || ONECRYPTO_AES_CTR || ONECRYPTO_UMAC
 using RecursiveAI.OneCrypto.Primitives;
-#endif
 
 namespace RecursiveAI.OneSsh.Cryptography;
 
@@ -94,12 +92,10 @@ internal static class PacketProtectors
     {
         if (cipher.IsAead)
         {
-#if ONECRYPTO_CHACHA20_POLY1305
             if (cipher.Name == "chacha20-poly1305@openssh.com")
             {
                 return new ChaCha20Poly1305Protector(key);
             }
-#endif
             if (cipher.Name is "aes128-gcm@openssh.com" or "aes256-gcm@openssh.com")
             {
                 return new AesGcmProtector(key, iv);
@@ -122,13 +118,11 @@ internal static class PacketProtectors
             return;
         }
 
-#if ONECRYPTO_AES_CTR
         if (cipher.Name.EndsWith("-ctr", StringComparison.Ordinal))
         {
             stream = new CtrCipher(key, iv);
             return;
         }
-#endif
         throw Unavailable(cipher.Name);
     }
 
@@ -139,12 +133,8 @@ internal static class PacketProtectors
     {
         if (mac.Name.StartsWith("umac-", StringComparison.Ordinal))
         {
-#if ONECRYPTO_UMAC
             authenticator = new UmacMac(key, mac.TagLength);
             return;
-#else
-            throw Unavailable(mac.Name);
-#endif
         }
 
         HashAlgorithmName hash = mac.Name.StartsWith("hmac-sha2-256", StringComparison.Ordinal) ? HashAlgorithmName.SHA256
@@ -290,7 +280,6 @@ internal sealed class HmacMac : PacketMac
     public override void Dispose() => _hmac.Dispose();
 }
 
-#if ONECRYPTO_UMAC
 /// <summary>UMAC (<c>PROTOCOL</c> §1.1): the sequence number is the 8-byte nonce, not part of the message.</summary>
 internal sealed class UmacMac(ReadOnlySpan<byte> key, int tagLength) : PacketMac
 {
@@ -308,9 +297,7 @@ internal sealed class UmacMac(ReadOnlySpan<byte> key, int tagLength) : PacketMac
 
     public override void Dispose() => _umac.Dispose();
 }
-#endif
 
-#if ONECRYPTO_AES_CTR
 /// <summary>AES in SDCTR mode (RFC 4344 §4).</summary>
 internal sealed class CtrCipher(ReadOnlySpan<byte> key, ReadOnlySpan<byte> iv) : PacketCipher
 {
@@ -322,7 +309,6 @@ internal sealed class CtrCipher(ReadOnlySpan<byte> key, ReadOnlySpan<byte> iv) :
 
     public override void Dispose() => _ctr.Dispose();
 }
-#endif
 
 /// <summary>CBC, for old peers only (RFC 4253 §6.3): the chaining value carries over from one packet to the next.</summary>
 internal sealed class CbcCipher : PacketCipher
@@ -436,7 +422,6 @@ internal sealed class MacProtector(PacketCipher cipher, PacketMac mac, bool encr
     }
 }
 
-#if ONECRYPTO_CHACHA20_POLY1305
 /// <summary><c>chacha20-poly1305@openssh.com</c> (draft-ietf-sshm-chacha20-poly1305 §6): the first 256 bits of key encrypt the
 /// packet, the second encrypt the length; the sequence number is the nonce; block 0 of the first gives the Poly1305 key.</summary>
 internal sealed class ChaCha20Poly1305Protector : PacketProtector
@@ -520,4 +505,3 @@ internal sealed class ChaCha20Poly1305Protector : PacketProtector
         _main.SetNonce(nonce, 1);
     }
 }
-#endif

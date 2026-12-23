@@ -4,8 +4,7 @@
 #   tests/Mobile/ios.sh SCRATCH-DIRECTORY
 #
 # Needs a .NET SDK with the ios workload (tests/Mobile/install-dotnet.sh installs one), the Xcode that workload asks for, a
-# simulator runtime and ssh-keygen. IOS_DEVICE_TYPE and IOS_RUNTIME pick the simulator. Set OneCryptoFeed to run the build
-# against a OneCrypto from a folder.
+# simulator runtime and ssh-keygen. IOS_DEVICE_TYPE and IOS_RUNTIME pick the simulator.
 set -eu
 
 scratch=${1:?usage: ios.sh SCRATCH-DIRECTORY}
