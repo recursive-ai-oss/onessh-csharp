@@ -25,19 +25,40 @@ public sealed class KnownHostsLinkTests : IDisposable
         Assert.StartsWith("host ssh-ed25519 ", File.ReadAllText(PathOf("kept")), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task AWriteGoesWhereTheReadGoesThroughLinkedFolders()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Making a link needs a privilege there.");
+
+        // As a dotfiles folder does it: ssh -> dotfiles/ssh, and in it known_hosts -> ../shared/hosts.
+        Directory.CreateDirectory(PathOf("dotfiles/ssh"));
+        Directory.CreateDirectory(PathOf("dotfiles/shared"));
+        File.WriteAllText(PathOf("dotfiles/shared/hosts"), "");
+        Directory.CreateSymbolicLink(PathOf("ssh"), "dotfiles/ssh");
+        File.CreateSymbolicLink(PathOf("dotfiles/ssh/known_hosts"), "../shared/hosts");
+
+        await SshKnownHosts.AddAsync(PathOf("ssh/known_hosts"), "host", 22, TestHostKey.Ed25519Key().PublicKey);
+
+        Assert.StartsWith("host ssh-ed25519 ", File.ReadAllText(PathOf("ssh/known_hosts")), StringComparison.Ordinal);
+        Assert.False(Directory.Exists(PathOf("shared")));
+    }
+
     [Theory]
     [InlineData("known_hosts")]
     [InlineData("between")]
+    [InlineData("folder")]
     public async Task AWriteDoesNotFollowAnotherUsersLink(string theirs)
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "Needs a user namespace to make a link that belongs to someone else.");
         File.WriteAllText(PathOf("kept"), "");
         File.CreateSymbolicLink(PathOf("between"), "kept");
         File.CreateSymbolicLink(PathOf("known_hosts"), "between");
+        Directory.CreateSymbolicLink(PathOf("folder"), ".");
         GiveAway(PathOf(theirs));
+        string path = PathOf(theirs == "folder" ? "folder/known_hosts" : "known_hosts");
 
         await Assert.ThrowsAsync<IOException>(
-            () => SshKnownHosts.AddAsync(PathOf("known_hosts"), "host", 22, TestHostKey.Ed25519Key().PublicKey));
+            () => SshKnownHosts.AddAsync(path, "host", 22, TestHostKey.Ed25519Key().PublicKey));
 
         Assert.Equal("", File.ReadAllText(PathOf("kept")));
     }

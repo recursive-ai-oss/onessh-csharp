@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Formats.Tar;
+using System.Linq;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using RecursiveAI.OneSsh.Client.Configuration;
@@ -129,8 +130,9 @@ internal static class KnownHostsFile
 
     private static string LockPath(string target) => target + ".lock";
 
-    // As Resolve, for a write: a link is followed only when it is this user's or root's, so that nobody else can choose the
-    // file. The kernel's own guard for shared directories does not see a link that is resolved here.
+    // The file a write goes to, found as the system finds it for a read: one name at a time, so that ".." in a link's target
+    // climbs from where the link really is. A link is followed only when it is this user's or root's, so that nobody else can
+    // choose the file; the kernel's own guard for shared directories does not see a link that is resolved here.
     private static async Task<string> ResolveForWriteAsync(string path, CancellationToken cancellationToken)
     {
         if (OperatingSystem.IsWindows())
@@ -138,22 +140,41 @@ internal static class KnownHostsFile
             return Resolve(path);
         }
 
-        string target = Path.GetFullPath(path);
-        for (int links = 0; new FileInfo(target).LinkTarget is not null; links++)
+        var rest = new Stack<string>(Path.GetFullPath(path).Split('/', StringSplitOptions.RemoveEmptyEntries).Reverse());
+        string target = "/";
+        int links = 0;
+        while (rest.TryPop(out string? name))
         {
-            // Owner and destination from one look at the link.
-            (int owner, string next) = ReadLink(target);
-            if (owner != 0 && owner != await ConfigFileReader.UserIdAsync(cancellationToken).ConfigureAwait(false))
+            if (name is "." or "..")
             {
-                throw new IOException($"'{target}' is a link that belongs to another user, so nothing is written through it.");
+                target = name == "." ? target : Path.GetDirectoryName(target) ?? "/";
+                continue;
             }
 
-            if (links == 40)
+            string next = Path.Join(target, name);
+            if (new FileInfo(next).LinkTarget is null)
+            {
+                target = next;
+                continue;
+            }
+
+            // Owner and destination from one look at the link.
+            (int owner, string destination) = ReadLink(next);
+            if (owner != 0 && owner != await ConfigFileReader.UserIdAsync(cancellationToken).ConfigureAwait(false))
+            {
+                throw new IOException($"'{next}' is a link that belongs to another user, so nothing is written through it.");
+            }
+
+            if (++links > 40)
             {
                 throw new IOException($"'{path}' has too many symbolic links.");
             }
 
-            target = Path.GetFullPath(next, Path.GetDirectoryName(target)!);
+            target = destination.StartsWith('/') ? "/" : target;
+            foreach (string step in destination.Split('/', StringSplitOptions.RemoveEmptyEntries).Reverse())
+            {
+                rest.Push(step);
+            }
         }
 
         return target;
