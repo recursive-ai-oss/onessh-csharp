@@ -78,6 +78,8 @@ internal sealed class Peer : ITransportHost, IDisposable
 
     public bool IsInputPaused { get; private set; }
 
+    public bool IsEventQueueFull => false;
+
     public ReadOnlyMemory<byte> SessionId => Transport.SessionId;
 
     public ReadOnlyMemory<byte> ServerHostKey => Transport.ServerHostKey;
@@ -109,6 +111,10 @@ internal sealed class Peer : ITransportHost, IDisposable
     }
 
     public void Raise(SshEvent sshEvent) => Events.Enqueue(sshEvent);
+
+    public void Processed(int payloadLength)
+    {
+    }
 
     public void PauseInput() => IsInputPaused = true;
 

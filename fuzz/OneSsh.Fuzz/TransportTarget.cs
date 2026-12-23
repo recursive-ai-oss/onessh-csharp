@@ -71,6 +71,8 @@ internal static class TransportTarget
 
         public bool IsInputPaused { get; private set; }
 
+        public bool IsEventQueueFull => false;
+
         public ReadOnlyMemory<byte> SessionId => Transport!.SessionId;
 
         public ReadOnlyMemory<byte> ServerHostKey => Transport!.ServerHostKey;
@@ -86,6 +88,10 @@ internal static class TransportTarget
         public void SendPayload(ReadOnlySpan<byte> payload) => Transport!.SendPayload(payload);
 
         public void Raise(SshEvent sshEvent)
+        {
+        }
+
+        public void Processed(int payloadLength)
         {
         }
 
