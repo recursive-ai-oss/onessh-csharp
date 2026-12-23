@@ -55,6 +55,9 @@ The `device` rows set OpenSSH 7.4 and Dropbear 2019.78 up as old network devices
 `hmac-sha1` only, `ssh-rsa` or `ssh-dss` host keys only. Each must fail with our defaults and then connect with exactly the
 opt-in the error (or, for our server, the audit event) writes.
 
+The `interop` workflow (`.github/workflows/interop.yml`, started by hand or by a push to `check/interop`) does all of this on
+GitHub's machines, one job per peer, against the published OneCrypto.
+
 ## What a result means
 
 - An algorithm row pins one name on our side, and on the peer's where it takes the option. It passes only when that name was

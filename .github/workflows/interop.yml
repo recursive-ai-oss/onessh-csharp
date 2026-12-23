@@ -1,0 +1,159 @@
+name: interop
+
+# The interoperability matrix (tests/Interop) against every peer, with the published OneCrypto: one job per peer, so that one
+# failure does not hide the others. Started by hand or by a push to check/interop: it takes too long for every push.
+#
+# The job log and the artifacts are public and must never carry a peer's source text. So what a peer's build prints (compiler
+# diagnostics quote source lines) is neither shown nor uploaded; to see it, run the script in tools/peers on your own machine.
+on:
+  workflow_dispatch:
+  push:
+    branches: [check/interop]
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  matrix:
+    name: ${{ matrix.peer }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # build: what puts the peer at $PEER. It also has $BUILD, the directory that is cached. sources: what decides the cache.
+          - peer: openssh-10.6p2
+            build: tools/peers/kerberos.sh "$BUILD/kerberos" && ln -sfn "$BUILD/kerberos/openssh" "$PEER"
+            sources: tools/peers/kerberos.sh
+            script: tools/peers/openssh.sh
+          - peer: openssh-9.9p2
+            build: tools/peers/openssh.sh "$PEER" 9.9p2
+            script: tools/peers/openssh.sh
+          - peer: openssh-8.9p1
+            build: tools/peers/openssh.sh "$PEER" 8.9p1
+            script: tools/peers/openssh.sh
+          - peer: openssh-7.4p1
+            build: tools/peers/openssh.sh "$PEER" 7.4p1
+            script: tools/peers/openssh.sh
+          - peer: dropbear
+            build: tools/peers/dropbear.sh "$PEER"
+            script: tools/peers/dropbear.sh
+          - peer: dropbear-2019.78
+            build: tools/peers/dropbear.sh "$PEER" 2019.78
+            script: tools/peers/dropbear.sh
+          - peer: putty
+            build: tools/peers/putty.sh "$PEER"
+            script: tools/peers/putty.sh
+          - peer: libssh
+            build: tools/peers/libssh.sh "$PEER"
+            script: tools/peers/libssh.sh
+            sources: tools/peers/libssh/**
+          - peer: go
+            build: tools/peers/go.sh "$PEER"
+            script: tools/peers/go.sh
+            sources: tools/peers/go/**
+          - peer: russh
+            build: tools/peers/russh.sh "$PEER"
+            script: tools/peers/russh.sh
+            sources: tools/peers/russh/**
+          - peer: asyncssh
+            build: pipx install uv==0.12.10 >/dev/null && tools/peers/asyncssh.sh "$PEER"
+            script: tools/peers/asyncssh.sh
+            sources: tools/peers/asyncssh/**
+          # SSH.NET is a package of the matrix program, so there is nothing to build.
+          - peer: sshnet
+            build: 'true'
+            script: tests/Interop/OneSsh.Interop.csproj
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      BUILD: /opt/interop/build
+      PEER: /opt/interop/build/peers/${{ matrix.peer }}
+      # asyncssh's environment points at its interpreter, which therefore has to be cached with it.
+      UV_PYTHON_INSTALL_DIR: /opt/interop/build/python
+      UV_PYTHON_PREFERENCE: only-managed
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+
+      # Outside the home directory, which some rows hide from the peer, and with no parent that a group may write, or
+      # Dropbear does not read the authorized_keys below it. Short, because it holds Unix sockets.
+      - name: Directories
+        run: |
+          sudo install -d -m 755 -o "$(id -un)" -g "$(id -gn)" /opt/interop
+          install -d -m 755 /opt/interop/build /opt/interop/build/peers /opt/interop/logs
+          echo "ONESSH_ARTIFACTS=$RUNNER_TEMP/artifacts" >> "$GITHUB_ENV"
+      - name: Linux packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang zlib1g-dev libssl-dev cmake bubblewrap xvfb xauth x11-utils softhsm2 krb5-user
+          # The host-based and Dropbear 2019.78 rows give a server a private directory with bubblewrap.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Find the built peer
+        id: built
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /opt/interop/build
+          key: interop-${{ matrix.peer }}-${{ hashFiles(matrix.script, matrix.sources || matrix.script, 'tools/peers/lib.sh') }}
+      - name: Build the peer
+        if: steps.built.outputs.cache-hit != 'true'
+        env:
+          COMMAND: ${{ matrix.build }}
+        run: |
+          umask 022
+          if ! bash -ec "$COMMAND" > "$RUNNER_TEMP/build.out" 2>&1; then
+            grep -E '^(curl|sha256sum|E):' "$RUNNER_TEMP/build.out" || true
+            echo "::error::the peer did not build; run its script locally to see why"
+            exit 1
+          fi
+          tail -n 1 "$RUNNER_TEMP/build.out"
+          find "$BUILD" -type f -name '*.log' -delete
+      - name: Keep the built peer
+        if: steps.built.outputs.cache-hit != 'true' && matrix.peer != 'sshnet'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /opt/interop/build
+          key: ${{ steps.built.outputs.cache-primary-key }}
+
+      - name: Build the matrix program
+        run: dotnet build tests/Interop -c Release
+
+      # A domain controller of the job's own, from the published image, for the gssapi-with-mic rows.
+      - name: Kerberos realm
+        if: matrix.peer == 'openssh-10.6p2'
+        run: |
+          tools/peers/samba.sh "$RUNNER_TEMP/realm" interop-samba > "$RUNNER_TEMP/samba.out"
+          tail -n 1 "$RUNNER_TEMP/samba.out" | tr ' ' '\n' >> "$GITHUB_ENV"
+          echo "INTEROP_REALM=ONESSH.TEST" >> "$GITHUB_ENV"
+
+      - name: Run the rows
+        run: |
+          umask 022
+          # A token directory of the job's own for the pkcs11 rows.
+          mkdir -p "$RUNNER_TEMP/softhsm/tokens" "$RUNNER_TEMP/softhsm/root/bin" "$RUNNER_TEMP/softhsm/root/lib"
+          ln -s /usr/bin/softhsm2-util "$RUNNER_TEMP/softhsm/root/bin/"
+          ln -s /usr/lib/softhsm/libsofthsm2.so "$RUNNER_TEMP/softhsm/root/lib/"
+          echo "directories.tokendir = $RUNNER_TEMP/softhsm/tokens" > "$RUNNER_TEMP/softhsm/softhsm2.conf"
+          export ONESSH_SOFTHSM="$RUNNER_TEMP/softhsm/root" SOFTHSM2_CONF="$RUNNER_TEMP/softhsm/softhsm2.conf"
+          xvfb-run -a dotnet "$ONESSH_ARTIFACTS/bin/OneSsh.Interop/release/OneSsh.Interop.dll" matrix --peers "$BUILD/peers" \
+            --peer '${{ matrix.peer }}' --work /opt/interop/w --out /opt/interop/logs/results.jsonl 2>&1 | tee /opt/interop/logs/rows.log
+
+      # The results and the output only. The work directory holds the run's test keys and stays behind.
+      - name: Logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: interop-${{ matrix.peer }}
+          path: /opt/interop/logs/
+          if-no-files-found: ignore

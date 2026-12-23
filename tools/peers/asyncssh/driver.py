@@ -6,10 +6,16 @@ Exit status: the remote command's, 3 when this library lacks something that was 
 
 import argparse
 import asyncio
+import linecache
 import logging
 import sys
 
 import asyncssh
+
+# Tracebacks and warnings name files and lines but quote none: what is logged here gets published, and the library's source
+# must not be in it.
+linecache.updatecache = lambda *args, **kwargs: []
+linecache.clearcache()
 
 
 def arguments():
