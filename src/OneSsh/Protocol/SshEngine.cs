@@ -46,6 +46,12 @@ public sealed partial class SshEngine : ITransportHost, IDisposable
 {
     private readonly Queue<SshEvent> _events = new();
 
+    // The most of the peer's data turned into events before they are read, and what each packet counts for besides its bytes.
+    private const int MaxEventBytes = 256 * 1024;
+    private const int EventOverhead = 128;
+
+    private long _eventBytes;
+
     // The data event last handed out, whose buffer is free again at the next read.
     private ChannelDataReceived? _lent;
     private readonly TransportLayer _transport;
@@ -138,13 +144,26 @@ public sealed partial class SshEngine : ITransportHost, IDisposable
     /// <summary>Removes <paramref name="count"/> written bytes from the front of <see cref="Output"/>.</summary>
     public void ConsumeOutput(int count) => _transport.ConsumeOutput(count);
 
-    /// <summary>Takes the next event.</summary>
+    /// <summary>Takes the next event. At most about 256 KiB of the peer\'s data waits as events: once that has been read, this
+    /// takes up the input still buffered, so <see cref="Output"/> and <see cref="NextDeadline"/> are to be looked at again when it
+    /// returns false.</summary>
     public bool TryReadEvent([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SshEvent? sshEvent)
     {
         if (_lent is { } done)
         {
             _lent = null;
             _connection.Recycle(done);
+        }
+
+        if (_events.Count == 0)
+        {
+            // Input left waiting for the queue to be read is taken up again.
+            bool held = _eventBytes > MaxEventBytes;
+            _eventBytes = 0;
+            if (held)
+            {
+                Receive([], Now);
+            }
         }
 
         if (!_events.TryDequeue(out sshEvent))
@@ -192,6 +211,14 @@ public sealed partial class SshEngine : ITransportHost, IDisposable
     bool ILayerHost.ServerSupportsHostBoundAuthentication => _transport.ServerSupportsHostBoundAuthentication;
 
     bool ITransportHost.IsClosed => Phase == SshEnginePhase.Closed;
+
+    bool ITransportHost.IsEventQueueFull => _events.Count > 0 && _eventBytes > MaxEventBytes;
+
+    void ITransportHost.Processed(int payloadLength) =>
+        _eventBytes = _events.Count == 0 ? 0 : _eventBytes + payloadLength + EventOverhead;
+
+    /// <summary>For tests: the events not yet read.</summary>
+    internal int QueuedEvents => _events.Count;
 
     void ITransportHost.BeginKeyExchange() => Phase = SshEnginePhase.KeyExchange;
 

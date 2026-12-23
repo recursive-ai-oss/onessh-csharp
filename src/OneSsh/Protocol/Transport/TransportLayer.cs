@@ -16,6 +16,13 @@ internal interface ITransportHost : ILayerHost
 
     bool IsInputPaused { get; }
 
+    /// <summary>The events not yet read hold as much of the peer's data as they may: no more input is processed until they are
+    /// read.</summary>
+    bool IsEventQueueFull { get; }
+
+    /// <summary>A packet of this many bytes, decompressed, was taken.</summary>
+    void Processed(int payloadLength);
+
     /// <summary>The first key exchange starts.</summary>
     void BeginKeyExchange();
 
@@ -301,7 +308,9 @@ internal sealed partial class TransportLayer : ProtocolLayer
 
     private void ProcessInput()
     {
-        while (!_host.IsClosed && !_host.IsInputPaused)
+        // One read can hold thousands of packets, which compression can make each far larger than it was on the wire, so what is
+        // turned into events between two reads of them is bounded; the rest waits as it arrived.
+        while (!_host.IsClosed && !_host.IsInputPaused && !_host.IsEventQueueFull)
         {
             bool progressed = _identified ? ProcessPacket() : ProcessIdentification();
             if (!progressed)
@@ -310,7 +319,7 @@ internal sealed partial class TransportLayer : ProtocolLayer
             }
         }
 
-        if (_endOfStream && !_host.IsClosed && !_host.IsInputPaused)
+        if (_endOfStream && !_host.IsClosed && !_host.IsInputPaused && !_host.IsEventQueueFull)
         {
             Host.PeerClosed(new SshDisconnectedException(SshDisconnectReason.ConnectionLost, "the transport closed", byPeer: true));
         }
@@ -467,7 +476,9 @@ internal sealed partial class TransportLayer : ProtocolLayer
         }
 
         byte number = payload[0];
+        int taken = payload.Length;
         HandleMessage(payload, sequence);
+        _host.Processed(taken);
 
         // An authentication message may hold a password: leave no plaintext of it behind.
         if (number is >= 50 and <= 79)
@@ -485,6 +496,11 @@ internal sealed partial class TransportLayer : ProtocolLayer
         CheckRekey();
         return true;
     }
+
+    // For a log line; more than that is no diagnostic.
+    private static string Truncate(string text) => text.Length <= MaxPeerText
+        ? text
+        : text[..(char.IsHighSurrogate(text[MaxPeerText - 1]) ? MaxPeerText - 1 : MaxPeerText)];
 
     private void HandleMessage(ReadOnlySpan<byte> payload, uint sequence)
     {
@@ -523,7 +539,7 @@ internal sealed partial class TransportLayer : ProtocolLayer
                 break;
             case 4:
                 DebugMessage debug = DebugMessage.Read(payload);
-                Host.Raise(new DebugReceived(debug.Message, debug.AlwaysDisplay));
+                Host.Raise(new DebugReceived(Truncate(debug.Message), debug.AlwaysDisplay));
                 break;
             case 7:
                 // RFC 8308 §2.4: first after NEWKEYS, or from a server during authentication.

@@ -65,6 +65,12 @@ An event and the memory it refers to are valid until the next call that reads ev
 objects are reused. Received channel data counts against the window until `ConsumeData` says it was handled; `SendData` returns how
 much the peer's window and the output buffer accepted.
 
+One rule bounds what a peer can make a connection hold. Channel data is charged to the window and the buffer limit until consumed
+([connection.md](connection.md)). Everything else becomes events, and input is turned into events only up to about 256 KiB of
+the peer's data, decompressed, before they are read; the rest waits as it arrived, and `TryReadEvent` takes it up once the queue
+is empty, so look at `Output` and `NextDeadline` again when it returns false. Debug text is cut at 1024 characters and a signal
+name at 64.
+
 ## Failures
 
 A protocol violation, a failed negotiation or an expired deadline does not throw out of `Receive` or `Advance`. The engine queues

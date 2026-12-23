@@ -178,6 +178,12 @@ internal sealed class TestPeer : ITransportHost, IDisposable
 
     public bool IsInputPaused { get; private set; }
 
+    public bool IsEventQueueFull => false;
+
+    public void Processed(int payloadLength)
+    {
+    }
+
     public ReadOnlyMemory<byte> SessionId => Transport.SessionId;
 
     public ReadOnlyMemory<byte> ServerHostKey => Transport.ServerHostKey;

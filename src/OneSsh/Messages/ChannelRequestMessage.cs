@@ -269,6 +269,11 @@ public sealed record ChannelRequestMessage(uint RecipientChannel, bool WantReply
         Request.WriteFields(writer);
     }
 
+    // The longest name of RFC 4254 §6.10 has six letters. A longer one is cut, so that a queue of signals holds little.
+    private const int MaxSignalName = 64;
+
+    private static string SignalName(string name) => name.Length <= MaxSignalName ? name : name[..MaxSignalName];
+
     private static ChannelRequest ReadFields(string name, ref SshReader r) => name switch
     {
         "pty-req" => new PtyRequest(r.ReadUtf8(), r.ReadUInt32(), r.ReadUInt32(), r.ReadUInt32(), r.ReadUInt32(), r.ReadBytes()),
@@ -279,9 +284,9 @@ public sealed record ChannelRequestMessage(uint RecipientChannel, bool WantReply
         "subsystem" => new SubsystemRequest(r.ReadUtf8()),
         "window-change" => new WindowChangeRequest(r.ReadUInt32(), r.ReadUInt32(), r.ReadUInt32(), r.ReadUInt32()),
         "xon-xoff" => new XonXoffRequest(r.ReadBoolean()),
-        "signal" => new SignalRequest(r.ReadAscii()),
+        "signal" => new SignalRequest(SignalName(r.ReadAscii())),
         "exit-status" => new ExitStatusRequest(r.ReadUInt32()),
-        "exit-signal" => new ExitSignalRequest(r.ReadAscii(), r.ReadBoolean(), r.ReadText(), r.ReadText()),
+        "exit-signal" => new ExitSignalRequest(SignalName(r.ReadAscii()), r.ReadBoolean(), r.ReadText(), r.ReadText()),
         "break" => new BreakRequest(r.ReadUInt32()),
         "eow@openssh.com" => new EndOfWriteRequest(),
         "auth-agent-req@openssh.com" => new AuthAgentRequest(),

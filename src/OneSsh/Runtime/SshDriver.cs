@@ -538,6 +538,8 @@ internal sealed class SshDriver : IAsyncDisposable
 
                     if (!_engine.TryReadEvent(out sshEvent))
                     {
+                        // It may have taken up held input that raised no event and left something to send.
+                        AfterEngineCall();
                         return;
                     }
                 }
