@@ -27,7 +27,7 @@ public class ToolServeTests
         Directory.CreateDirectory(rig.PathOf("keys"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         SshHostKey.LoadOrCreate(rig.PathOf("keys/host_key")).Dispose();
         string changed = rig.PathOf("keys/" + what);
-        File.SetUnixFileMode(changed, File.GetUnixFileMode(changed) | more);
+        SetMode(changed, File.GetUnixFileMode(changed) | more);
 
         (int status, _, string error) = await rig.RunAsync(
             ["serve", "--authorized-keys", rig.PathOf("authorized_keys"), "--listen", "127.0.0.1:0", "--exec", "--host-key", rig.PathOf("keys/host_key")]);
@@ -56,7 +56,7 @@ public class ToolServeTests
         Assert.Contains("belongs to another user", TrustedFile.Problem(file, rig.Directory, me + 1, out _));
 
         UnixFileMode shared = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupWrite;
-        File.SetUnixFileMode(folder, shared);
+        SetMode(folder, shared);
         string? problem = TrustedFile.Problem(file, rig.Directory, me, out _);
         Assert.Contains("chmod go-w", problem);
         Assert.Contains("keys", problem);
@@ -79,9 +79,22 @@ public class ToolServeTests
         rig.AddKey();
         string revoked = rig.PathOf("revoked");
         File.WriteAllText(revoked, "");
+        SetMode(revoked, UnixFileMode.UserRead | UnixFileMode.UserWrite);
 
         await using var server = await Served.StartAsync(
             rig, ["serve", "--authorized-keys", rig.PathOf("authorized_keys"), "--listen", "127.0.0.1:0", "--exec", "--revoked-keys", revoked]);
+        await using (await server.ConnectAsync(Environment.UserName))
+        {
+        }
+
+        // A list that others can rewrite could be emptied by them: no key logs in, and no server starts on it.
+        SetMode(revoked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupWrite);
+        await Assert.ThrowsAsync<SshAuthenticationException>(() => server.ConnectAsync(Environment.UserName));
+        var refused = await rig.RunAsync(
+            ["serve", "--authorized-keys", rig.PathOf("authorized_keys"), "--listen", "127.0.0.1:0", "--exec", "--revoked-keys", revoked]);
+        Assert.Equal(255, refused.Status);
+        Assert.Contains("chmod go-w", refused.Error, StringComparison.Ordinal);
+        SetMode(revoked, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         await using (await server.ConnectAsync(Environment.UserName))
         {
         }
@@ -201,7 +214,7 @@ public class ToolServeTests
         Assert.Equal(255, (await rig.RunAsync(["serve", "--authorized-keys", rig.PathOf("missing"), "--exec"])).Status);
         if (!OperatingSystem.IsWindows())
         {
-            File.SetUnixFileMode(keys, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.OtherWrite);
+            SetMode(keys, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.OtherWrite);
             Assert.Contains("chmod", (await rig.RunAsync(["serve", "--authorized-keys", keys, "--exec"])).Error, StringComparison.Ordinal);
         }
     }
@@ -223,6 +236,14 @@ public class ToolServeTests
         Assert.Throws<UsageException>(() => ServeCommand.Rule("8080", hostRequired: true));
         Assert.Throws<UsageException>(() => ServeCommand.Rule("::1:80", hostRequired: true));
         Assert.Throws<UsageException>(() => ServeCommand.Endpoint("example.com:22"));
+    }
+
+    private static void SetMode(string path, UnixFileMode mode)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(path, mode);
+        }
     }
 
     private sealed class Served : IAsyncDisposable

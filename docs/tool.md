@@ -136,7 +136,8 @@ to root and be writable by nobody else, the group included; symbolic links are r
 every login, and the error names the path to `chown` or `chmod`.
 
 - **Revoked keys:** `--revoked-keys file` refuses what a KRL or a list of public keys revokes; while the file cannot be used, no
-  key logs in ([server.md](server.md#revoked-keys)).
+  key logs in ([server.md](server.md#revoked-keys)). Like the `authorized_keys` file it must exist and must not be writable by
+  others, checked at start and at every login. Replace it by renaming a new file over it, as `onessh keygen` does.
 - **Address:** `127.0.0.1:2222` unless `--listen` says otherwise (`[::1]:22`, `0.0.0.0:2200`; port 0 picks a free one).
 - **Host key:** an Ed25519 key in `--host-key`, by default `onessh/ssh_host_ed25519_key` under `$XDG_CONFIG_HOME` or
   `~/.config` (`%LOCALAPPDATA%` on Windows). It is made on first use, readable by its owner only; one open to others is refused.

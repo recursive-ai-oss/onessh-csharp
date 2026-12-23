@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using RecursiveAI.OneSsh.Server;
 
 namespace RecursiveAI.OneSsh.Cli;
@@ -32,7 +33,8 @@ internal static class ServeCommand
           --accept-env pattern      variables a client may set
 
         --revoked-keys file refuses the keys and certificates that a key revocation list (or a list of public keys)
-        revokes. While the file cannot be read, no key logs in.
+        revokes. The server does not start, and no key logs in, while the file is missing or others can write it.
+        While it cannot be read or understood, no key logs in.
 
         "--permit-open", "--permit-listen" and "--accept-env" may be given more than once.
 
@@ -145,9 +147,14 @@ internal static class ServeCommand
 
         var authenticator = new OwnUser(keys, Environment.UserName);
         authenticator.Check();
-        ISshAuthenticator checkedKeys = revoked is null
-            ? authenticator
-            : SshAuthenticators.RevokedKeys(revoked, authenticator, why => Report.Warning($"no key can log in: {why}"));
+        ISshAuthenticator checkedKeys = authenticator;
+        if (revoked is not null)
+        {
+            var list = new TrustedList(revoked, authenticator);
+            list.Check();
+            checkedKeys = list;
+        }
+
         hostKeyPath ??= DefaultHostKeyPath();
         SshHostKey hostKey = LoadHostKey(hostKeyPath);
 
@@ -316,21 +323,75 @@ internal static class ServeCommand
             }
         }
 
-        // As sshd's StrictModes: whoever can write the file, or replace it, can log in.
-        private string? Problem(out string file)
+        private string? Problem(out string file) => StrictProblem(path, "authorized_keys file", out file);
+    }
+
+    // As sshd's StrictModes: whoever can write a file that decides who logs in, or replace it, decides that.
+    private static string? StrictProblem(string path, string what, out string file, long maxBytes = 4 * 1024 * 1024)
+    {
+        file = path;
+        try
         {
-            file = path;
-            try
-            {
-                return !File.Exists(path) ? $"There is no authorized_keys file {path}."
-                    : OperatingSystem.IsWindows() ? null
-                    : TrustedFile.Problem(path, Environment.GetEnvironmentVariable("HOME"), TrustedFile.UserId, out file);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                return $"{path} cannot be read: {ex.Message}";
-            }
+            return !File.Exists(path) ? $"There is no {what} {path}."
+                : OperatingSystem.IsWindows() ? null
+                : TrustedFile.Problem(
+                    path, Environment.GetEnvironmentVariable("HOME"), TrustedFile.UserId, out file, maxBytes: maxBytes);
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return $"{path} cannot be read: {ex.Message}";
+        }
+    }
+
+    // The revocation list, held to the same rule: a list that others can empty revokes nothing.
+    private sealed class TrustedList(string path, ISshAuthenticator inner) : ISshAuthenticator
+    {
+        private Tuple<string, ISshAuthenticator>? _list;
+        private string? _reported;
+
+        public ImmutableArray<string> Methods => inner.Methods;
+
+        public ValueTask<SshAuthenticationResult> AuthenticateAsync(SshAuthenticationAttempt attempt, CancellationToken cancellationToken)
+        {
+            if (Problem(out string file) is { } problem)
+            {
+                if (Interlocked.Exchange(ref _reported, problem) != problem)
+                {
+                    Report.Warning($"no key can log in: {problem}");
+                }
+
+                return new(SshAuthenticationResult.Reject);
+            }
+
+            _reported = null;
+            return For(file).AuthenticateAsync(attempt, cancellationToken);
+        }
+
+        public void Check()
+        {
+            if (Problem(out string file) is { } problem)
+            {
+                throw new UnauthorizedAccessException(problem);
+            }
+
+            // Says at once when the list cannot be used.
+            For(file);
+        }
+
+        // The list that was checked is the one read; it is made anew only when a link leads somewhere else.
+        private ISshAuthenticator For(string file)
+        {
+            Tuple<string, ISshAuthenticator>? list = Volatile.Read(ref _list);
+            if (list?.Item1 != file)
+            {
+                list = Tuple.Create(file, SshAuthenticators.RevokedKeys(file, inner, why => Report.Warning($"no key can log in: {why}")));
+                Volatile.Write(ref _list, list);
+            }
+
+            return list.Item2;
+        }
+
+        private string? Problem(out string file) => StrictProblem(path, "revocation list", out file, maxBytes: 32 * 1024 * 1024);
     }
 
     // One line for each event, on standard error. Names and commands are the client's text.
