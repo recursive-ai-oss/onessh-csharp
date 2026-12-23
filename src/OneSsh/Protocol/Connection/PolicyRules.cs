@@ -1,16 +1,22 @@
 using System.Buffers;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using RecursiveAI.OneSsh.Server;
 
 namespace RecursiveAI.OneSsh.Protocol.Connection;
 
-/// <summary>How a policy's grants match what a peer names. Names are compared as they arrived: nothing is resolved or normalised,
-/// so a rule for <c>localhost</c> does not cover <c>127.0.0.1</c>.</summary>
+/// <summary>How a policy's grants match what a peer names. A rule grants what will be connected to or listened on: an address,
+/// however it is spelled, is matched by address rules and <c>*</c> alone, and a name by name rules and <c>*</c>. Names are compared as
+/// they arrived and nothing is resolved, so a rule for <c>localhost</c> does not cover <c>127.0.0.1</c>.</summary>
 internal static class PolicyRules
 {
     private static readonly SearchValues<char> AddressPatternCharacters = SearchValues.Create("0123456789.*?");
-    private static readonly SearchValues<char> AddressCharacters = SearchValues.Create("0123456789.");
+
+    // Occur in IPv6 literals and their zones and in no host name.
+    private static readonly SearchValues<char> NotInNames = SearchValues.Create(":%[]");
 
     public static bool AllowsHost(ImmutableArray<SshForwardRule> rules, string host, uint port)
     {
@@ -25,19 +31,7 @@ internal static class PolicyRules
 
         foreach (SshForwardRule rule in rules)
         {
-            if (rule.Port is int allowed && allowed != port)
-            {
-                continue;
-            }
-
-            // "10.0.0.*" is meant as addresses; it must not admit the name "10.0.0.evil.example".
-            string pattern = rule.HostPattern;
-            if (IsAddressPattern(pattern) && host.AsSpan().ContainsAnyExcept(AddressCharacters))
-            {
-                continue;
-            }
-
-            if (Matches(pattern, host, ignoreCase: true))
+            if ((rule.Port is null || rule.Port == port) && MatchesHost(rule.HostPattern, host))
             {
                 return true;
             }
@@ -46,17 +40,83 @@ internal static class PolicyRules
         return false;
     }
 
-    // A rule of digits, dots and wildcards: it names addresses only.
-    private static bool IsAddressPattern(string pattern) =>
+    private static bool MatchesHost(string pattern, string host)
+    {
+        if (IsEverything(pattern))
+        {
+            return true;
+        }
+
+        // The resolver's own reading of an address: short, octal and hexadecimal IPv4, brackets, zones and IPv4-mapped IPv6 too.
+        if (IPAddress.TryParse(host, out IPAddress? address))
+        {
+            return IsAddressRule(pattern) && MatchesAddress(pattern, host, address);
+        }
+
+        // What is neither an address nor can be a name (a stray zone, an address with a trailing dot) is granted by "*" only.
+        if (IsAddressRule(pattern) || host.AsSpan().ContainsAny(NotInNames) || IPAddress.TryParse(host.AsSpan().TrimEnd('.'), out _))
+        {
+            return false;
+        }
+
+        // Some resolvers fold look-alike characters into ASCII, so a wildcard takes ASCII names only.
+        return (Ascii.IsValid(host) || !pattern.AsSpan().ContainsAny('*', '?')) && Matches(pattern, host, ignoreCase: true);
+    }
+
+    private static bool IsEverything(string pattern) => pattern.Length > 0 && !pattern.AsSpan().ContainsAnyExcept('*');
+
+    private static bool MatchesAddress(string pattern, string host, IPAddress address)
+    {
+        if (pattern.Equals(host, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // An IPv4-mapped address is connected to over IPv4, so either form of rule covers it. A zone only picks the interface.
+        byte[] bytes = address.GetAddressBytes();
+        IPAddress plain = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : new IPAddress(bytes);
+        if (IPAddress.TryParse(pattern, out IPAddress? named))
+        {
+            // Only a rule written in the usual form covers other spellings: "127.1", or one with a zone, covers what is written
+            // the same way.
+            return !pattern.Contains('%', StringComparison.Ordinal) && pattern.Equals(named.ToString(), StringComparison.OrdinalIgnoreCase)
+                && (named.IsIPv4MappedToIPv6 ? named.MapToIPv4() : named).Equals(plain);
+        }
+
+        return pattern.Contains(':', StringComparison.Ordinal)
+            ? address.AddressFamily == AddressFamily.InterNetworkV6 && Matches(pattern, new IPAddress(bytes).ToString(), ignoreCase: true)
+            : plain.AddressFamily == AddressFamily.InterNetwork && Matches(pattern, plain.ToString(), ignoreCase: false);
+    }
+
+    // An address, or digits, dots and wildcards with at least one digit, or anything with a colon: it names addresses only.
+    private static bool IsAddressRule(string pattern) =>
+        IsNumericPattern(pattern) || pattern.Contains(':', StringComparison.Ordinal) || IPAddress.TryParse(pattern, out _);
+
+    // "10.0.0.*" is meant as addresses; it must not admit the name "10.0.0.evil.example".
+    private static bool IsNumericPattern(string pattern) =>
         !pattern.AsSpan().ContainsAnyExcept(AddressPatternCharacters) && pattern.AsSpan().ContainsAnyInRange('0', '9');
 
     /// <summary>The host pattern that allows only what both allow, or null when neither is within the other. A pattern that could
     /// match names is not within an address rule, however alike they look.</summary>
     public static string? NarrowerHost(string first, string second) =>
-        SshPatterns.Narrower(first, second) is { } narrower
-        && !((IsAddressPattern(first) || IsAddressPattern(second)) && narrower.AsSpan().ContainsAnyExcept(AddressPatternCharacters))
-            ? narrower
-            : null;
+        CoversHost(first, second) ? second : CoversHost(second, first) ? first : null;
+
+    private static bool CoversHost(string wide, string narrow)
+    {
+        if (IsEverything(wide) || wide == narrow)
+        {
+            return true;
+        }
+
+        // One address is within a rule when the rule would grant it.
+        if (IPAddress.TryParse(narrow, out _))
+        {
+            return MatchesHost(wide, narrow);
+        }
+
+        return IsAddressRule(wide) == IsAddressRule(narrow) && SshPatterns.Covers(wide, narrow)
+            && (!IsNumericPattern(wide) || !narrow.AsSpan().ContainsAnyExcept(AddressPatternCharacters));
+    }
 
     /// <summary>The path patterns both lists allow, by the rules of <see cref="AllowsPath"/>: for each pair the one within the
     /// other.</summary>
@@ -175,5 +235,5 @@ internal static class PolicyRules
     }
 
     private static bool Same(char a, char b, bool ignoreCase) =>
-        a == b || (ignoreCase && char.ToUpperInvariant(a) == char.ToUpperInvariant(b));
+        a == b || (ignoreCase && char.IsAsciiLetter(a) && (a | 0x20) == (b | 0x20));
 }

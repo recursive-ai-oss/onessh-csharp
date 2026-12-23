@@ -72,8 +72,12 @@ refusal raises `PolicyRefused` for the audit trail.
   `pty-req` or `env` leaves the channel open, so that the client can ask for something else; a forced command is judged by what
   the client asked for.
 - A forced command replaces whatever is run, after the request passed its own grant; it grants nothing by itself.
-- Host patterns use `*` and `?`, ignore case and are compared with the name as the client sent it, without resolving it. A pattern
-  made only of digits, dots and wildcards matches only names of that form. Names with control characters or spaces match nothing.
+- Host patterns use `*` and `?`, ignore the case of ASCII letters and are compared with the name as the client sent it, without
+  resolving it. Names with control characters or spaces match nothing; a pattern with wildcards takes ASCII names only.
+- Addresses and names are matched apart. Anything the resolver reads as an address (short, octal or hexadecimal IPv4, brackets, a
+  zone, IPv4-mapped IPv6) is matched by value against address rules and `*` alone. An address rule is an address, a pattern of
+  digits, dots and wildcards, or a pattern with a colon. A string with `:`, `%` or brackets that is no address, or an address with
+  a trailing dot, is granted by `*` alone.
 - In socket path patterns `*` and `?` stay within one segment; the pattern `*` alone grants every path. A path with a `..` segment
   matches nothing. Symbolic links are the business of whoever opens the socket.
 - At most `MaxChannels` forwards are listened on per connection.

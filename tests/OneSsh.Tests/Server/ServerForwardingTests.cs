@@ -450,6 +450,47 @@ public sealed class ServerForwardingTests : IDisposable
 public class PolicyNarrowingTests
 {
     [Theory]
+    [InlineData("*.example.com", "::1%.example.com", false)]
+    [InlineData("*.example.com", "fd00::1%x.example.com", false)]
+    [InlineData("*.example.com", "2606:4700::1111%.example.com", false)]
+    [InlineData("*.example.com", "a%.example.com", false)]
+    [InlineData("*.example.com", "::1\uff05.example.com", false)]
+    [InlineData("*1", "::1", false)]
+    [InlineData("*1", "[::1]", false)]
+    [InlineData("*f*", "::ffff:127.0.0.1", false)]
+    [InlineData("*x*", "0x7f000001", false)]
+    [InlineData("0177.*", "0177.0.0.01", false)]
+    [InlineData("127.1", "127.0.0.1", false)]
+    [InlineData("*.1", "127.0.0.1.", false)]
+    [InlineData("a*", "abcd::1", false)]
+    [InlineData("127.0.0.1", "127.1", true)]
+    [InlineData("127.0.0.1", "::ffff:127.0.0.1", true)]
+    [InlineData("127.0.0.*", "0x7f000001", true)]
+    [InlineData("::1", "0:0::1", true)]
+    [InlineData("::1", "[::1]", true)]
+    [InlineData("::1", "::1%.example.com", true)]
+    [InlineData("fd00::*", "fd00:0::5", true)]
+    [InlineData("*", "::1%.example.com", true)]
+    [InlineData("*.example.com", "db.Example.COM", true)]
+    [InlineData("*.example.com.", "db.example.com.", true)]
+    [InlineData("b\u00fccher.example", "b\u00fccher.example", true)]
+    [InlineData("web?", "web1", true)]
+    [InlineData("s.example", "\u017f.example", false)]
+    public void ARuleGrantsWhatWillBeConnectedTo(string rule, string host, bool allowed) =>
+        Assert.Equal(allowed, PolicyRules.AllowsHost([new SshForwardRule(rule, null)], host, 22));
+
+    [Theory]
+    [InlineData("*.example.com", "::1%.example.com")]
+    [InlineData("*1", "::1")]
+    [InlineData("::*", "*1")]
+    public void ARestrictionDoesNotTurnANameRuleIntoAnAddress(string principal, string key)
+    {
+        var policy = new SshSessionPolicy { LocalForwarding = [new SshForwardRule(principal, 22)] };
+        var other = new SshSessionPolicy { LocalForwarding = [new SshForwardRule(key, 22)] };
+        Assert.Empty(policy.Restrict(other).LocalForwarding);
+    }
+
+    [Theory]
     [InlineData("10.0.0.*", "10.0.0.evil.example", "10.0.0.evil.example")]
     [InlineData("10.0.0.*", "10.0.0.*a", "10.0.0.xa")]
     [InlineData("10.0.0.*a", "10.0.0.*", "10.0.0.xa")]
