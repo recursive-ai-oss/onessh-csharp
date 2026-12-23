@@ -111,6 +111,10 @@ A certificate must list a principal; one without any is good for nobody. Its `fo
 apply, an unknown critical option refuses it, and the permissions it does not carry (`permit-pty`, `permit-port-forwarding`, …) are
 not granted. A forced command in both the certificate and the line must be the same.
 
+Only LF ends a line; a CR before it is dropped. Every other character, a lone CR and Unicode line separators included, belongs to
+the line it is in, so nothing in a comment or a quoted value starts another key. Fields are separated by space and tab only, and
+what follows a NUL is not read.
+
 Observed against OpenSSH 10.6 with test keys on a loopback `sshd`: an unknown option, an unquoted value, a second `command=`,
 `from=` or `principals=`, a CIDR block with host bits set, `principals=` without `cert-authority`, and port 0 in `permitopen=`
 each void the line; any passed `expiry-time=` refuses; the first `environment=` of a name wins; `permitopen=` compares hosts

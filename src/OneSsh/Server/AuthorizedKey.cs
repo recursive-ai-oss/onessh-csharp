@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
@@ -16,6 +17,9 @@ internal sealed class AuthorizedKey
     public const int MaxLineLength = 16 * 1024;
 
     private static readonly string[] KeyTypePrefixes = ["ssh-", "ecdsa-sha2-", "sk-"];
+
+    private static readonly SearchValues<char> Base64 =
+        SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=");
 
     private AuthorizedKey(SshPublicKey key, Options options)
     {
@@ -54,7 +58,10 @@ internal sealed class AuthorizedKey
             return null;
         }
 
-        line = line.Trim();
+        // What follows a NUL is not read, and only space and tab separate anything (observed against OpenSSH 10.6). A CR before
+        // the line's end belongs to the end; anywhere else it is an ordinary character.
+        int nul = line.IndexOf('\0', StringComparison.Ordinal);
+        line = (nul < 0 ? line : line[..nul]).TrimStart([' ', '\t']).TrimEnd([' ', '\t', '\r']);
         if (line.Length == 0 || line[0] == '#')
         {
             return null;
@@ -69,18 +76,34 @@ internal sealed class AuthorizedKey
                 return null;
             }
 
-            line = line[position..].TrimStart();
+            line = line[position..].TrimStart([' ', '\t']);
         }
 
         // The options are read above; what is left is the key and its comment.
         if (!KeyTypePrefixes.Any(prefix => line.StartsWith(prefix, StringComparison.Ordinal))
-            || !SshPublicKey.TryParseAuthorizedKey(line, out SshPublicKey? key) || key is null)
+            || KeyFields(line) is not { } fields
+            || !SshPublicKey.TryParseAuthorizedKey(fields, out SshPublicKey? key) || key is null)
         {
             return null;
         }
 
         // principals= on a line that is not a certificate authority refuses the line (observed against OpenSSH 10.6).
         return options.Principals is not null && !options.CertificateAuthority ? null : new AuthorizedKey(key, options);
+    }
+
+    // The key type and its base64, with the comment left off, so that nothing in it is read as part of the key.
+    private static string? KeyFields(string line)
+    {
+        int type = line.AsSpan().IndexOfAny(' ', '\t');
+        if (type < 0)
+        {
+            return null;
+        }
+
+        ReadOnlySpan<char> rest = line.AsSpan(type).TrimStart([' ', '\t']);
+        int end = rest.IndexOfAny(' ', '\t');
+        ReadOnlySpan<char> blob = end < 0 ? rest : rest[..end];
+        return blob.IsEmpty || blob.ContainsAnyExcept(Base64) ? null : string.Concat(line.AsSpan(0, type), " ", blob);
     }
 
     private sealed class Options

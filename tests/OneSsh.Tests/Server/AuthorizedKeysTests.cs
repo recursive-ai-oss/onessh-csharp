@@ -72,6 +72,41 @@ public class AuthorizedKeysTests
 
     private static string Authority(string options = "") => "cert-authority" + (options.Length > 0 ? "," + options : "") + " " + Fixtures.Line("ca");
 
+    // Each of these looks like a line break to something. Only LF is one here, as in sshd.
+    [Theory]
+    [InlineData('\r')]
+    [InlineData('\f')]
+    [InlineData('\v')]
+    [InlineData('\u0085')]
+    [InlineData('\u2028')]
+    [InlineData('\u2029')]
+    public async Task OnlyALineFeedStartsAnotherKey(char c)
+    {
+        string other = Fixtures.Line("ca");
+        string hidden = Fixtures.Line("user");
+        Assert.Null(await Grant($"restrict {other} laptop{c}{hidden}"));
+        Assert.Null(await Grant($"# old key{c}{hidden}\n{other}"));
+        Assert.Null(await Grant($"command=\"a{c}{hidden}\" {other}"));
+        Assert.NotNull(await Grant($"# comment\r\n{hidden}\r\n"));
+        Assert.NotNull(await Grant($"{hidden} a{c}comment"));
+    }
+
+    [Theory]
+    [InlineData("\u00a0")]
+    [InlineData("\f")]
+    [InlineData("\v")]
+    [InlineData("\u2003")]
+    [InlineData("\r")]
+    public async Task OnlySpaceAndTabSeparateFields(string c)
+    {
+        string[] fields = Fixtures.Line("user").Split(' ');
+        Assert.Null(await Grant(c + Fixtures.Line("user")));
+        Assert.Null(await Grant(fields[0] + c + fields[1]));
+        Assert.Null(await Grant($"{fields[0]} {fields[1]}{c}comment"));
+        Assert.Null(await Grant("restrict" + c + Fixtures.Line("user")));
+        Assert.NotNull(await Grant($" \t{fields[0]} \t {fields[1]}\tcomment"));
+    }
+
     [Fact]
     public async Task APlainKeyGetsThePrincipalsPolicyAndNoMore()
     {

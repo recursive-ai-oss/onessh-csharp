@@ -28,8 +28,11 @@ internal sealed class AuthorizedKeysAuthenticator(Func<string, CancellationToken
         }
 
         DateTimeOffset now = _time.GetUtcNow();
-        foreach (ReadOnlySpan<char> line in text.AsSpan().EnumerateLines())
+        // Only LF ends a line, as in sshd(8). Any other character, however much it looks like a break, is part of the line it is
+        // in: nothing inside a comment or a quoted value starts another key.
+        foreach (Range range in text.AsSpan().Split('\n'))
         {
+            ReadOnlySpan<char> line = text.AsSpan(range);
             if (line.Length <= AuthorizedKey.MaxLineLength
                 && AuthorizedKey.TryParse(line.ToString(), _time.LocalTimeZone) is { } entry
                 && Grant(entry, offered, now) is { } restriction)
