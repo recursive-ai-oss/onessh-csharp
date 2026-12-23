@@ -44,13 +44,15 @@ public sealed class FirstUseApiTests : IDisposable
     [InlineData("openssl", "genrsa -traditional -des3", "secret words")]
     public void PemKeyFilesOpenAsSshKeygenReadsThem(string program, string arguments, string passphrase)
     {
-        if (OperatingSystem.IsMacOS() && Environment.GetEnvironmentVariable("ONESSH_OPENSSH") is null)
+        if (Environment.GetEnvironmentVariable("ONESSH_OPENSSH") is null)
         {
             // Apple builds ssh-keygen on LibreSSL.
             Assert.SkipWhen(
-                program == "ssh-keygen" && arguments.Contains("ecdsa", StringComparison.Ordinal),
+                OperatingSystem.IsMacOS() && program == "ssh-keygen" && arguments.Contains("ecdsa", StringComparison.Ordinal),
                 "Apple's ssh-keygen writes the curve's parameters instead of its name; such files are not read yet.");
-            Assert.SkipWhen(arguments.EndsWith("ed25519", StringComparison.Ordinal), "Apple's ssh-keygen cannot read an Ed25519 key in PKCS #8.");
+            Assert.SkipWhen(
+                arguments.EndsWith("ed25519", StringComparison.Ordinal),
+                "Many a system's ssh-keygen cannot read an Ed25519 key in PKCS #8. Set ONESSH_OPENSSH to an OpenSSH installation to run this.");
         }
 
         string path = At("key");
