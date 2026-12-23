@@ -140,6 +140,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Server: a Unix socket path with a `.` or empty segment is refused, as one with `..` is.
 - Memory held for unread channel data is in proportion to its bytes, for any packet size.
 - A channel the peer closed keeps its place in `MaxChannels` until its data is read or dropped.
+- Server: forwarded connections still draining count against the channel limit.
 - Client: on iOS the one-line calls no longer read `/etc/ssh`, which in a simulator was the Mac's own.
 - `KnownHostsCommand`'s `%H` refuses the names a command may not be given.
 - Windows: host and user names that could turn into quotes in a command, or leave a directory in a file path, are refused;

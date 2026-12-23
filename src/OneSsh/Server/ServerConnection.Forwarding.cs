@@ -21,6 +21,12 @@ internal sealed partial class ServerConnection
     // Guarded by _lock.
     private readonly Dictionary<ListenKey, Listener> _listeners = [];
 
+    // Forwarded connections that hold or are about to hold a socket, those still draining after their channel closed included, so a
+    // client cannot gather sockets by closing channels. Bounded by the channel limit. Guarded by _lock.
+    private int _relays;
+
+    private const string TooManyRelays = "too many forwarded connections are open or still closing";
+
     // Ends every forwarded connection and pending connect. Never disposed: it holds no timer and tasks may still use its token.
     private CancellationTokenSource ForwardStop { get; } = new();
 
@@ -47,13 +53,38 @@ internal sealed partial class ServerConnection
         {
             if (!_closed)
             {
-                Track(Task.Run(() => RunDirectAsync(channel, data, policy, principal, driver)));
+                RelaySlot? slot = TakeRelaySlot();
+                Track(Task.Run(() => slot is null
+                    ? RefuseForRoomAsync(channel, data, driver)
+                    : RunDirectAsync(channel, data, policy, principal, driver, slot)));
             }
         }
     }
 
-    private async Task RunDirectAsync(uint channel, ChannelOpenData data, SshSessionPolicy policy, SshPrincipal principal, SshDriver driver)
+    // Called under _lock. Null at the limit.
+    private RelaySlot? TakeRelaySlot()
     {
+        if (_relays >= _state.Settings.Limits.MaxChannels)
+        {
+            return null;
+        }
+
+        _relays++;
+        return new RelaySlot(this);
+    }
+
+    private async Task RefuseForRoomAsync(uint channel, ChannelOpenData data, SshDriver driver)
+    {
+        Refuse("channel " + data.ChannelType, TooManyRelays);
+        await ChannelCommandAsync(
+            driver, engine => engine.RejectChannel(channel, SshChannelOpenFailureReason.ResourceShortage, TooManyRelays), CancellationToken.None)
+            .ConfigureAwait(false);
+    }
+
+    private async Task RunDirectAsync(
+        uint channel, ChannelOpenData data, SshSessionPolicy policy, SshPrincipal principal, SshDriver driver, RelaySlot slot)
+    {
+        using RelaySlot held = slot;
         string target = data is DirectTcpipOpenData tcp ? Name(tcp.Address, tcp.Port) : ((DirectStreamLocalOpenData)data).SocketPath;
         Socket? socket = null;
         string failure = "";
@@ -102,17 +133,17 @@ internal sealed partial class ServerConnection
         }
 
         string? address = (socket.RemoteEndPoint as IPEndPoint)?.ToString();
-        await RelayAsync(socket, streams, principal, data.ChannelType, target, address, originator: null).ConfigureAwait(false);
+        await RelayAsync(socket, streams, held, principal, data.ChannelType, target, address, originator: null).ConfigureAwait(false);
     }
 
     private async Task RelayAsync(
-        Socket socket, SshChannelStreams streams, SshPrincipal principal, string type, string target, string? address, string? originator,
-        CancellationToken? stop = null)
+        Socket socket, SshChannelStreams streams, RelaySlot slot, SshPrincipal principal, string type, string target, string? address,
+        string? originator, CancellationToken? stop = null)
     {
         AuditForward(principal, type, target, address, originator, closed: false);
         try
         {
-            await ForwardRelay.RunAsync(socket, streams, stop ?? ForwardStop.Token).ConfigureAwait(false);
+            await ForwardRelay.RunAsync(socket, streams, slot.Dispose, stop ?? ForwardStop.Token).ConfigureAwait(false);
         }
         finally
         {
@@ -359,21 +390,29 @@ internal sealed partial class ServerConnection
             return;
         }
 
+        bool closed;
         lock (_lock)
         {
-            if (!_closed)
+            closed = _closed;
+            if (!closed && TakeRelaySlot() is { } slot)
             {
-                Track(Task.Run(() => RunForwardedAsync(listener, socket, data, originator, driver, ForwardStop.Token)));
+                Track(Task.Run(() => RunForwardedAsync(listener, socket, slot, data, originator, driver, ForwardStop.Token)));
                 return;
             }
+        }
+
+        if (!closed)
+        {
+            Refuse("channel " + data.ChannelType, TooManyRelays, listener.Key.ToString());
         }
 
         ForwardRelay.Abort(socket);
     }
 
     private async Task RunForwardedAsync(
-        Listener listener, Socket socket, ChannelOpenData data, string? originator, SshDriver driver, CancellationToken stop)
+        Listener listener, Socket socket, RelaySlot slot, ChannelOpenData data, string? originator, SshDriver driver, CancellationToken stop)
     {
+        using RelaySlot held = slot;
         SshChannelStreams? streams = null;
         try
         {
@@ -402,7 +441,8 @@ internal sealed partial class ServerConnection
             return;
         }
 
-        await RelayAsync(socket, streams, listener.Principal, data.ChannelType, listener.Key.ToString(), null, originator, stop).ConfigureAwait(false);
+        await RelayAsync(socket, streams, held, listener.Principal, data.ChannelType, listener.Key.ToString(), null, originator, stop)
+            .ConfigureAwait(false);
     }
 
     // A Unix socket in a directory of its own that only the server's user can enter; each connection to it becomes an
@@ -499,6 +539,23 @@ internal sealed partial class ServerConnection
         });
 
     private static string Name(string host, uint port) => host + ":" + port.ToString(CultureInfo.InvariantCulture);
+
+    private sealed class RelaySlot(ServerConnection connection) : IDisposable
+    {
+        private bool _released;
+
+        public void Dispose()
+        {
+            lock (connection._lock)
+            {
+                if (!_released)
+                {
+                    _released = true;
+                    connection._relays--;
+                }
+            }
+        }
+    }
 
     /// <summary>A listener as the client names it: an address and port, or a socket path.</summary>
     private readonly record struct ListenKey(string Address, uint Port, bool Path)

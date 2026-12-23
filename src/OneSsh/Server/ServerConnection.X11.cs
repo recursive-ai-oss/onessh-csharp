@@ -88,7 +88,7 @@ internal sealed partial class ServerConnection
         lock (_lock)
         {
             if (!_closed && !listener.Closed.IsCancellationRequested && !(listener.SingleConnection && listener.Taken)
-                && _x11Connections < MaxX11Connections && socket.RemoteEndPoint is IPEndPoint from)
+                && _x11Connections < MaxX11Connections && socket.RemoteEndPoint is IPEndPoint from && TakeRelaySlot() is { } slot)
             {
                 socket.NoDelay = true;
                 listener.Taken = true;
@@ -100,7 +100,7 @@ internal sealed partial class ServerConnection
                     using var stop = CancellationTokenSource.CreateLinkedTokenSource(ForwardStop.Token, listener.Closed);
                     try
                     {
-                        await RunForwardedAsync(listener, socket, data, from.ToString(), driver, stop.Token).ConfigureAwait(false);
+                        await RunForwardedAsync(listener, socket, slot, data, from.ToString(), driver, stop.Token).ConfigureAwait(false);
                     }
                     finally
                     {

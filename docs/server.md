@@ -256,6 +256,10 @@ complete one (a Unix socket has no reset). A drain does not wait for forwarded c
 | Connecting a forward (`ForwardConnectTimeout`) | 30 s |
 | Forwarded connections per connection | the channel limit (`SshLimits.MaxChannels`, 64) |
 
+A forwarded connection counts until its socket is closed, which can be up to 10 seconds after its channel while the last bytes are
+still being written. At the limit a new one is refused (the client sees a channel open failure, resource shortage; a connection to
+a remote forward is reset) and nothing already open is cut short.
+
 Each listener and forwarded connection is audited when it opens and when it ends (`SshForwardAudit`), each refusal as
 `SshRefusalAudit`. On macOS forwarding is the same. On Windows the server does not listen on Unix sockets, which it cannot restrict
 to their user there.

@@ -14,7 +14,12 @@ internal static class ForwardRelay
 
     /// <summary>Disposes the socket and closes the channel. A socket whose channel was not ended properly (a lost connection, a
     /// server that stops) is reset, so that its peer never takes a cut-off stream for a complete one.</summary>
-    public static async Task RunAsync(Socket socket, SshChannelStreams streams, CancellationToken stop)
+    /// <param name="socket">The forwarded connection.</param>
+    /// <param name="streams">Its channel.</param>
+    /// <param name="released">Called once the socket is gone, before the channel is closed from here: a client that hears of the
+    /// close may open the next one at once.</param>
+    /// <param name="stop">Ends the relay.</param>
+    public static async Task RunAsync(Socket socket, SshChannelStreams streams, Action released, CancellationToken stop)
     {
         using var cancel = new CancellationTokenSource();
 
@@ -76,6 +81,7 @@ internal static class ForwardRelay
                 Abort(socket);
             }
 
+            released();
             streams.Channel.Close();
         }
     }

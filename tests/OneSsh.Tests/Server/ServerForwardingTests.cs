@@ -416,6 +416,46 @@ public sealed class ServerForwardingTests : IDisposable
     }
 
     [Fact]
+    public async Task ConnectionsStillDrainingCountAgainstTheChannelLimit()
+    {
+        await using SshServerListener listener = await Listen(All, s => s with { Limits = new SshLimits { MaxChannels = 4 } });
+        using Socket target = Target();
+        await using var client = await _rig.ConnectAsync(listener.LocalEndPoint.Port);
+        var held = new List<Socket>();
+        var chunk = new byte[65536];
+        SshChannelOpenException? refused = null;
+        for (int i = 0; i < 8 && refused is null; i++)
+        {
+            try
+            {
+                await using Stream tunnel = await client.OpenTcpAsync("127.0.0.1", PortOf(target), Patience);
+                held.Add(await target.AcceptAsync(Patience));
+
+                // The target reads nothing: send until no more is taken, then leave.
+                using var full = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+                try
+                {
+                    while (true)
+                    {
+                        await tunnel.WriteAsync(chunk, full.Token);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                }
+            }
+            catch (SshChannelOpenException e)
+            {
+                refused = e;
+            }
+        }
+
+        Assert.Equal(SshChannelOpenFailureReason.ResourceShortage, refused?.Reason);
+        Assert.Equal(4, held.Count);
+        held.ForEach(s => s.Dispose());
+    }
+
+    [Fact]
     public async Task ManyForwardedConnectionsLeaveNoDescriptorBehind()
     {
         await using SshServerListener listener = await Listen(All);
