@@ -208,7 +208,19 @@ public class SignatureTests
     [Fact]
     public async Task ADsaKeyFileSignsSshDss()
     {
-        using var dsa = DSA.Create(1024);
+        // A key made for this test: macOS can read DSA keys but not make them.
+        using var dsa = DSA.Create();
+        dsa.ImportFromPem("""
+            -----BEGIN PRIVATE KEY-----
+            MIIBSgIBADCCASsGByqGSM44BAEwggEeAoGBAJmDRvVdBNZI2ghks16a13TqM4F9
+            wn/U7zS7p+/2RnijvENsNCz5OH35YKVrrxoDlHSHsDVbGyBocLgAgaecPjJ75Hk6
+            orzwvsJPDNoGDkMVln4o+pD7hseAZ8cB0Ssvt33TbPtX04801dDYu5bfQNmjm6uX
+            T5/JNYRScoStWxCbAhUAsCPj7j8vdgks9VdCFXc0PIqoFL0CgYBWK85foKz6iSwm
+            UzeIaZkYneB7HtW/ecH745MVzXcsV+XbU2svEn3wdqmRV/9eoqXrsG3Pp4wvq+O+
+            X2r557SO3swvunpaVnJqa1R+2AEcsqR3YlOzPOYOFcSWhADNM8UgCDOIrDr0BRqa
+            BuMSyNofSyyfBYPJwvutcCnXgFhimgQWAhQBE/XAegK2uOdW2HX+vyNJWtL9mQ==
+            -----END PRIVATE KEY-----
+            """);
         using ISigningKey key = (ISigningKey)SshKeyFile.Read(System.Text.Encoding.ASCII.GetBytes(dsa.ExportPkcs8PrivateKeyPem()));
         SshPublicKeyCredential credential = SshCredential.Key(key);
         Assert.Equal("ssh-dss", credential.PublicKey.TypeName);
