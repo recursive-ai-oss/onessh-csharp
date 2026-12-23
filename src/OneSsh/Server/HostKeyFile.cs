@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
 using RecursiveAI.OneCrypto.Pkcs;
@@ -11,6 +12,24 @@ internal static class HostKeyFile
 {
     private const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
+    // The mode given to CreateDirectory is for the last directory alone; those above it would follow the umask and might be
+    // writable by the group, who could then put another key in this one's place.
+    [UnsupportedOSPlatform("windows")]
+    private static void CreatePrivate(string directory)
+    {
+        if (Directory.Exists(directory))
+        {
+            return;
+        }
+
+        if (Path.GetDirectoryName(directory) is { } parent)
+        {
+            CreatePrivate(parent);
+        }
+
+        Directory.CreateDirectory(directory, OwnerOnly | UnixFileMode.UserExecute);
+    }
+
     // Written beside and moved into place, so that no one finds half a key and an existing one is never replaced.
     public static void Create(string path)
     {
@@ -21,7 +40,7 @@ internal static class HostKeyFile
         }
         else
         {
-            Directory.CreateDirectory(directory, OwnerOnly | UnixFileMode.UserExecute);
+            CreatePrivate(directory);
         }
 
         using Ed25519PrivateKey key = Ed25519PrivateKey.Generate();

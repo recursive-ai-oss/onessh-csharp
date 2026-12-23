@@ -129,6 +129,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- `onessh serve` refuses a host key file that others can read or change.
 - macOS and iOS: a cut forwarded connection is shut down instead of reset, so that its peer cannot be left waiting; it looks
   like a normal end there.
 - A host, listen address or proxy name with a control character, and a socket path or `ssh_config` line with a NUL, is

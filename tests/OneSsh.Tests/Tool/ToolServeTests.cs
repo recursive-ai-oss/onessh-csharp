@@ -10,6 +10,31 @@ namespace RecursiveAI.OneSsh.Tests.Tool;
 
 public class ToolServeTests
 {
+    [Theory]
+    [InlineData("host_key", UnixFileMode.GroupRead)]
+    [InlineData("host_key", UnixFileMode.OtherWrite)]
+    [InlineData(".", UnixFileMode.GroupWrite)]
+    public async Task ServeRefusesAHostKeyThatOthersCouldReadOrReplace(string what, UnixFileMode more)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file ownership.");
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        await using ToolRig rig = await ToolRig.StartAsync();
+        rig.AddKey();
+        Directory.CreateDirectory(rig.PathOf("keys"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        SshHostKey.LoadOrCreate(rig.PathOf("keys/host_key")).Dispose();
+        string changed = rig.PathOf("keys/" + what);
+        File.SetUnixFileMode(changed, File.GetUnixFileMode(changed) | more);
+
+        (int status, _, string error) = await rig.RunAsync(
+            ["serve", "--authorized-keys", rig.PathOf("authorized_keys"), "--listen", "127.0.0.1:0", "--exec", "--host-key", rig.PathOf("keys/host_key")]);
+        Assert.NotEqual(0, status);
+        Assert.Contains(more == UnixFileMode.GroupWrite ? "chmod go-w" : "chmod 600", error);
+    }
+
     [Fact]
     public async Task ServeRefusesKeysThatOthersCouldChange()
     {

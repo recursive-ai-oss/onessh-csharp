@@ -149,7 +149,7 @@ internal static class ServeCommand
             ? authenticator
             : SshAuthenticators.RevokedKeys(revoked, authenticator, why => Report.Warning($"no key can log in: {why}"));
         hostKeyPath ??= DefaultHostKeyPath();
-        SshHostKey hostKey = SshHostKey.LoadOrCreate(hostKeyPath);
+        SshHostKey hostKey = LoadHostKey(hostKeyPath);
 
         // Without a shell or commands, scp is all a client has: say when it reaches further than copying files.
         if (scpRoot is not null && !policy.AllowShell && !policy.AllowExec)
@@ -228,6 +228,24 @@ internal static class ServeCommand
         return directory is null
             ? throw new UsageException("There is no home directory to keep the host key in; name a file with --host-key.")
             : Path.Combine(directory, "onessh", "ssh_host_ed25519_key");
+    }
+
+    // As sshd does: a host key that others can read or replace lets them pass for this server. A missing one is made first.
+    private static SshHostKey LoadHostKey(string path)
+    {
+        if (!File.Exists(path))
+        {
+            SshHostKey.LoadOrCreate(path).Dispose();
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            return SshHostKey.LoadOrCreate(path);
+        }
+
+        string? problem = TrustedFile.Problem(
+            path, Environment.GetEnvironmentVariable("HOME"), TrustedFile.UserId, out string resolved, secret: true);
+        return problem is null ? SshHostKey.LoadOrCreate(resolved) : throw new UnauthorizedAccessException(problem);
     }
 
     private static bool Under(string root, string path)

@@ -139,6 +139,8 @@ every login, and the error names the path to `chown` or `chmod`.
 - **Host key:** an Ed25519 key in `--host-key`, by default `onessh/ssh_host_ed25519_key` under `$XDG_CONFIG_HOME` or
   `~/.config` (`%LOCALAPPDATA%` on Windows). It is made on first use, readable by its owner only; one open to others is refused.
   Its fingerprint is printed at start.
+  On Linux and macOS it is refused if others can read it, or if it or a directory above it fails the test made of
+  `authorized_keys`; the error names the path and the fix.
 - **Grants:** nothing is allowed unless named, and a server with nothing to grant does not start.
 
 | Grant | Allows |

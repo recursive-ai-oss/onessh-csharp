@@ -2,6 +2,7 @@ using System.Formats.Tar;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 
 namespace RecursiveAI.OneSsh.Cli;
 
@@ -23,12 +24,20 @@ internal static class TrustedFile
     /// <param name="home">The user's home directory, if there is one.</param>
     /// <param name="userId">The user to trust besides root.</param>
     /// <param name="resolved">The path with no symbolic links left in it: the one that was checked, and the one to read.</param>
-    public static string? Problem(string path, string? home, int userId, out string resolved)
+    /// <param name="secret">The file is a private key: nobody but its owner may read it either.</param>
+    public static string? Problem(string path, string? home, int userId, out string resolved, bool secret = false)
     {
         resolved = Resolve(path);
         if (new FileInfo(resolved).Length > MaxBytes)
         {
             return $"{resolved} is larger than {MaxBytes} bytes.";
+        }
+
+        const UnixFileMode Others = UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
+            | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
+        if (secret && !OperatingSystem.IsWindows() && (File.GetUnixFileMode(resolved) & Others) != 0)
+        {
+            return $"{resolved} can be read or changed by others; chmod 600 {resolved}";
         }
 
         string? top = string.IsNullOrEmpty(home) ? null : Path.TrimEndingDirectorySeparator(Resolve(home));
@@ -88,7 +97,9 @@ internal static class TrustedFile
     // The base class library reports a file's owner only through the tar writer, which stats it as it stores it.
     private static PosixTarEntry Stat(string path)
     {
-        using var archive = new MemoryStream();
+        // The writer stores the content too, which may be a private key: one buffer, large enough not to grow, wiped after.
+        var buffer = new byte[(Directory.Exists(path) ? 0 : new FileInfo(path).Length) + 4096];
+        using var archive = new MemoryStream(buffer);
         using (var writer = new TarWriter(archive, TarEntryFormat.Gnu, leaveOpen: true))
         {
             writer.WriteEntry(path, "file");
@@ -96,7 +107,9 @@ internal static class TrustedFile
 
         archive.Position = 0;
         using var reader = new TarReader(archive);
-        return (PosixTarEntry)reader.GetNextEntry()!;
+        var entry = (PosixTarEntry)reader.GetNextEntry()!;
+        CryptographicOperations.ZeroMemory(buffer);
+        return entry;
     }
 
     // A file we create belongs to us.
