@@ -166,7 +166,8 @@ raise `MaxStartupsBegin` and `MaxStartupsFull`, and set `MaxStartupsPerSource` y
 `MaxStartupsBegin`.
 
 They count everything served with one `SshServerSettings` instance. Per-connection limits, the authentication grace time and the
-attempt limit are `SshLimits`.
+attempt limit are `SshLimits`. Failed logins are counted per connection only, and no account is ever locked; see
+[authentication](authentication.md#limits).
 
 The listener goes on accepting after errors that concern one connection or a passing shortage of descriptors or memory, pausing
 up to 100 ms when they keep coming. `Completion` faults only when the listening socket itself is unusable.

@@ -29,6 +29,9 @@ The number of channels of a connection is limited by `SshLimits.MaxChannels` (64
 - The server is asked to listen with `tcpip-forward` (RFC 4254 section 7.1) or `streamlocal-forward@openssh.com` (`PROTOCOL`
   section 2.4). With port 0 it chooses the port, reported by `BoundPort`. A refusal raises `SshRequestRefusedException`.
   Replies come in request order; a cancellation token ends the wait, and a forward granted after that is cancelled.
+- **The server decides where its port listens, whatever address you ask for.** An OpenSSH server with `GatewayPorts yes` listens on
+  all its addresses even when asked for `localhost` (sshd_config(5)), so the port, and what it leads to here, can be public. Its
+  default, `no`, keeps every such port on loopback. Check the server's setting before you forward something private.
 - The server may open a channel only for a forward that was asked for. A `forwarded-tcpip` channel is matched by port, and by
   address when two forwards share a port; a `forwarded-streamlocal` channel by path. Every other channel is refused.
 - End of file passes through in each direction on its own. A connection cut for any other reason, a lost SSH connection included,

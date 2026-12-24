@@ -100,6 +100,9 @@ disconnects, so nothing established for one user can carry over to another.
 | User name | 1024 bytes |
 | Prompts per request | 64 |
 
+Failed attempts are counted per connection only: a client that connects again starts from zero, and no account is ever locked.
+To slow down or lock out someone guessing passwords across connections, keep that count in your authenticator.
+
 The time limit applies to a client too, and includes the time its caller takes to type a password.
 
 ### Not revealing which users exist
