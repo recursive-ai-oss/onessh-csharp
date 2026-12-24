@@ -172,7 +172,10 @@ can be meant; a user is required.
 `SshKeyFile`, `SshCredential.PrivateKeyFile`, `SshHostKey.FromFile` and every identity and host key file the library reads take
 the OpenSSH format and PEM: PKCS #8 (`PRIVATE KEY`, `ENCRYPTED PRIVATE KEY`), PKCS #1 (`RSA PRIVATE KEY`) and SEC 1
 (`EC PRIVATE KEY`), the last two also with OpenSSL's `Proc-Type` encryption. Ed25519, ECDSA over the NIST curves and RSA sign.
-PuTTY and ssh.com files are not read; a form that cannot be read names the conversion command. A file is at most 64 KiB.
+PuTTY (`.ppk`) and ssh.com files are not read. The error for a form that cannot be read names the conversion command: for
+those two, `puttygen <file> -O private-openssh -o <new file>`; for other forms, `ssh-keygen -p -f <file>`. `ssh-keygen` cannot
+read a PEM key encrypted with single DES; `openssl pkey -provider legacy -provider default -aes256 -in <file> -out <new file>`
+can. A file is at most 64 KiB.
 
 Opening an encrypted key costs what its file asks for, up to about half a minute of one core, and about 1 GiB of memory for
 scrypt. It runs on the calling thread and nothing cancels it, so an application that is given key files by others should not open

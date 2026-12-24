@@ -63,6 +63,17 @@ internal sealed class KeyFile : IDisposable
             Encoding.UTF8.GetChars(content, text);
             ReadOnlySpan<char> rest = text;
 
+            // PuTTY's own format, and ssh.com's (RFC 4716 markers, four dashes), are not read; puttygen converts both.
+            if (rest.StartsWith("PuTTY-User-Key-File-", StringComparison.Ordinal))
+            {
+                throw Foreign("a PuTTY (.ppk)");
+            }
+
+            if (rest.StartsWith("---- BEGIN SSH2 ", StringComparison.Ordinal) && FirstLine(rest).EndsWith("PRIVATE KEY ----"))
+            {
+                throw Foreign("an ssh.com");
+            }
+
             // "openssl ecparam -genkey" writes the curve in a block of its own before the key.
             while (true)
             {
@@ -174,12 +185,28 @@ internal sealed class KeyFile : IDisposable
         return _label switch
         {
             "PRIVATE KEY" => PrivateKeyInfo.Parse(_pem),
-            "ENCRYPTED PRIVATE KEY" => EncryptedPrivateKeyInfo.Parse(_pem, Limits).Decrypt(passphrase),
+            "ENCRYPTED PRIVATE KEY" => Decrypt(passphrase),
             "RSA PRIVATE KEY" => PrivateKeyInfo.FromRsaPrivateKey(_pem),
             "DSA PRIVATE KEY" => PrivateKeyInfo.FromDsaPrivateKey(_pem),
             _ => PrivateKeyInfo.FromEcPrivateKey(_pem),
         };
     }
+
+    // Without a passphrase the answer is the same as for the other encrypted forms, and no key is derived.
+    private PrivateKeyInfo Decrypt(ReadOnlySpan<char> passphrase)
+    {
+        EncryptedPrivateKeyInfo encrypted = EncryptedPrivateKeyInfo.Parse(_pem, Limits);
+        return passphrase.IsEmpty ? throw new PkcsPasswordException(PkcsStatus.PasswordRequired) : encrypted.Decrypt(passphrase);
+    }
+
+    private static ReadOnlySpan<char> FirstLine(ReadOnlySpan<char> text)
+    {
+        int end = text.IndexOfAny('\r', '\n');
+        return end < 0 ? text : text[..end];
+    }
+
+    private static NotSupportedException Foreign(string kind) => new(
+        $"This is {kind} private key file, which cannot be read. Convert it with: puttygen <file> -O private-openssh -o <new file>");
 
     private static ISigningKey ToSigningKey(PrivateKeyInfo info)
     {
@@ -207,5 +234,7 @@ internal sealed class KeyFile : IDisposable
     private static SshParseException Malformed(string why) => new("private key", SshError.InvalidValue, why);
 
     private static NotSupportedException Unreadable(Exception? inner = null) => new(
-        "This form of private key file cannot be read. Rewrite it in the OpenSSH format with: ssh-keygen -p -f <file>", inner);
+        "This form of private key file cannot be read. Rewrite it in the OpenSSH format with: ssh-keygen -p -f <file>. If ssh-keygen "
+        + "says the passphrase is wrong, the key is probably encrypted with single DES; convert it with: "
+        + "openssl pkey -provider legacy -provider default -aes256 -in <file> -out <new file>", inner);
 }
