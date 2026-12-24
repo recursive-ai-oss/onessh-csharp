@@ -38,6 +38,9 @@ default followed by:
 - `aes128-cbc`, `aes192-cbc`, `aes256-cbc`, `3des-cbc`
 - `hmac-sha1`, `hmac-sha1-96`, `hmac-md5`, `hmac-md5-96`, each also `-etm@openssh.com`
 
+CBC ciphers are here, and off by default, because of how they decrypt: the time taken to refuse a bad packet is not equalised (see
+[transport](transport.md#bounds)). Turn them on only for a device that offers nothing else.
+
 Never implemented: the `none` cipher and MAC, arcfour, blowfish, cast128 and twofish in CBC mode, `rijndael-cbc@lysator.liu.se`,
 and group exchange moduli of 1024 bits or less for new connections.
 

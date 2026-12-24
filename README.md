@@ -1,7 +1,5 @@
 # OneSsh
 
-Under development. Nothing is published yet, and the API can still change.
-
 **An SSH client and server for .NET.** Run commands, open shells, forward ports and copy files with the ssh configuration,
 keys and `known_hosts` you already have, or put an SSH server inside your own application.
 
