@@ -3,6 +3,7 @@ using System.Text;
 using RecursiveAI.OneCrypto;
 using RecursiveAI.OneCrypto.Keys;
 using RecursiveAI.OneCrypto.Pkcs;
+using RecursiveAI.OneCrypto.Primitives;
 using RecursiveAI.OneCrypto.Wire.Ssh;
 
 namespace RecursiveAI.OneSsh;
@@ -12,6 +13,11 @@ namespace RecursiveAI.OneSsh;
 internal sealed class KeyFile : IDisposable
 {
     internal const int MaxBytes = 64 * 1024;
+
+    // The file says how much work opening it takes, so that is bounded. Scrypt's own default bound allows eight times more, about
+    // 20 seconds and 1 GiB; this one still opens N = 2^20, r = 8, p = 1, a setting advised for files. The bcrypt and PBKDF2
+    // bounds are the library's defaults.
+    internal static readonly PkcsLimits Limits = new() { Kdf = new KdfLimits { MaxScryptWork = 1L << 23 } };
 
     private readonly SshPrivateKey? _openSsh;
     private readonly byte[] _pem;
@@ -118,19 +124,27 @@ internal sealed class KeyFile : IDisposable
 
     /// <summary>Opens the key; the caller disposes it.</summary>
     /// <exception cref="PkcsPasswordException">The passphrase is missing or wrong, or the file is damaged.</exception>
+    /// <exception cref="NotSupportedException">The file's form is not supported, or it asks for more work than is allowed.</exception>
     public ISigningKey Open(ReadOnlySpan<char> passphrase)
     {
-        if (_openSsh is not null)
-        {
-            using SshPrivateKeyContents contents = _openSsh.Open(passphrase);
-            return ToSigningKey(contents.PrivateKey
-                ?? throw new NotSupportedException("A security key signs on the device; its key file holds no private key."));
-        }
-
         try
         {
+            if (_openSsh is not null)
+            {
+                using SshPrivateKeyContents contents = _openSsh.Open(passphrase);
+                return ToSigningKey(contents.PrivateKey
+                    ?? throw new NotSupportedException("A security key signs on the device; its key file holds no private key."));
+            }
+
             using PrivateKeyInfo info = Decode(passphrase);
             return ToSigningKey(info);
+        }
+        catch (PkcsPasswordException e) when (e.Status == PkcsStatus.LimitExceeded)
+        {
+            throw new NotSupportedException(
+                "This key file is refused because opening it would take more work than is allowed: more than 4096 bcrypt rounds, "
+                + "5,000,000 PBKDF2 iterations or a scrypt N*r*p of 2^23. Encrypt the key again with a lower setting, for example "
+                + "with: ssh-keygen -p -a 100 -f <file>", e);
         }
         catch (PkcsPasswordException e) when (e.Status == PkcsStatus.UnsupportedAlgorithm)
         {
@@ -159,7 +173,7 @@ internal sealed class KeyFile : IDisposable
         return _label switch
         {
             "PRIVATE KEY" => PrivateKeyInfo.Parse(_pem),
-            "ENCRYPTED PRIVATE KEY" => EncryptedPrivateKeyInfo.Parse(_pem).Decrypt(passphrase),
+            "ENCRYPTED PRIVATE KEY" => EncryptedPrivateKeyInfo.Parse(_pem, Limits).Decrypt(passphrase),
             "RSA PRIVATE KEY" => PrivateKeyInfo.FromRsaPrivateKey(_pem),
             "DSA PRIVATE KEY" => PrivateKeyInfo.FromDsaPrivateKey(_pem),
             _ => PrivateKeyInfo.FromEcPrivateKey(_pem),

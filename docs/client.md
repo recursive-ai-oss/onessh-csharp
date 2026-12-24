@@ -174,6 +174,11 @@ the OpenSSH format and PEM: PKCS #8 (`PRIVATE KEY`, `ENCRYPTED PRIVATE KEY`), PK
 (`EC PRIVATE KEY`), the last two also with OpenSSL's `Proc-Type` encryption. Ed25519, ECDSA over the NIST curves and RSA sign.
 PuTTY and ssh.com files are not read; a form that cannot be read names the conversion command. A file is at most 64 KiB.
 
+Opening an encrypted key costs what its file asks for, up to about half a minute of one core, and about 1 GiB of memory for
+scrypt. It runs on the calling thread and nothing cancels it, so an application that is given key files by others should not open
+them with a passphrase on a request thread. A file asking for more than 4096 bcrypt rounds, 5,000,000 PBKDF2 iterations or a
+scrypt N×r×p of 2^23 is refused; `ssh-keygen -p -a 100 -f <file>` encrypts it again with a lower setting.
+
 An ECDSA key written by the `ssh-keygen` of macOS with `-m PEM` or `-m PKCS8` is not read: it carries the curve's parameters
 instead of the curve's name. When such a file has a passphrase, the error may say that the passphrase is wrong. Rewrite the
 file in the OpenSSH format with `ssh-keygen -p -f <file>`.

@@ -9,6 +9,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A time limit longer than a .NET timer takes, about 49 days, is no longer an error: `ConnectTimeout`,
   `ForwardConnectTimeout`, `AuthenticationTimeout` with agent forwarding, the drain time of `SshServer.RunAsync` and, on
   Windows, `HangupGracePeriod`. A longer one counts as 24 days.
+- An encrypted PKCS #8 key file whose scrypt setting has N×r×p over 2^23 is refused: it could take 20 seconds and 1 GiB
+  to open. A file that asks for too much, whether by scrypt, PBKDF2 or bcrypt rounds, now raises `NotSupportedException`
+  saying why, not a passphrase error.
 - Documentation: the one-line calls do attempt host-based, password and keyboard-interactive logins, and no published package
   adds SFTP. The packages no longer carry the tag `sftp`.
 
