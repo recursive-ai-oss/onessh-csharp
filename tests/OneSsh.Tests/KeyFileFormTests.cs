@@ -1,4 +1,7 @@
+using System.Net;
 using RecursiveAI.OneCrypto.Pkcs;
+using RecursiveAI.OneSsh.Runtime;
+using RecursiveAI.OneSsh.Server;
 
 namespace RecursiveAI.OneSsh.Tests;
 
@@ -96,6 +99,44 @@ public class KeyFileFormTests
     public void APkcs8KeyEncryptedWithAnEmptyPassphraseOpensWithoutOne()
     {
         using var key = (IDisposable)Open(EmptyPassphrasePkcs8, "");
+    }
+
+    [Fact]
+    public async Task APuttyIdentityFileOfAOneLineCallNamesTheCommandThatConvertsIt()
+    {
+        string home = Directory.CreateTempSubdirectory("ppk").FullName;
+        try
+        {
+            using SshHostKey host = SshHostKey.LoadOrCreate(Path.Combine(home, "host"));
+            await using SshServerListener server = await SshServer.ListenAsync(new IPEndPoint(IPAddress.Loopback, 0), new SshServerSettings
+            {
+                HostKeys = [host],
+                Authenticator = SshAuthenticators.AuthorizedKeys((_, _) => ValueTask.FromResult<string?>(null)),
+            });
+            string key = Path.Combine(home, "key.ppk");
+            string config = Path.Combine(home, ".ssh", "config");
+            Directory.CreateDirectory(Path.GetDirectoryName(config)!);
+            File.WriteAllText(key, Putty);
+            File.WriteAllText(config, $"Host box\n HostName 127.0.0.1\n Port {server.LocalEndPoint.Port}\n IdentityFile {key}\n"
+                + $" IdentitiesOnly yes\n StrictHostKeyChecking accept-new\n UserKnownHostsFile {Path.Combine(home, "known_hosts")}\n");
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(key, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                File.SetUnixFileMode(config, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+
+            var variables = new Dictionary<string, string> { ["HOME"] = home, ["USERPROFILE"] = home, ["USER"] = "alice", ["USERNAME"] = "alice" };
+            var environment = new SshEnvironment(name => variables.GetValueOrDefault(name), () => variables.Keys, Path.Combine(home, "etc"));
+
+            var error = await Assert.ThrowsAsync<SshAuthenticationException>(
+                () => Ssh.ConnectAsync("box", environment, null, default).WaitAsync(TimeSpan.FromSeconds(60)));
+
+            Assert.Contains("puttygen <file> -O private-openssh", error.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(home, recursive: true);
+        }
     }
 
     private static object Open(string file, string passphrase) =>

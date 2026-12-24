@@ -920,7 +920,9 @@ internal sealed class SshEnvironment(
         char[] text = encoding.GetChars(content);
         try
         {
-            return text.AsSpan().IndexOf("PRIVATE KEY") >= 0 ? null : new string(text).TrimStart('\uFEFF');
+            // A PuTTY file is a private key that never says "PRIVATE KEY"; as one, its error names the converter.
+            return text.AsSpan().IndexOf("PRIVATE KEY") >= 0 || text.AsSpan().StartsWith("PuTTY-User-Key-File-") ? null
+                : new string(text).TrimStart('\uFEFF');
         }
         finally
         {
