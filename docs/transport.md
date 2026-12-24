@@ -28,6 +28,14 @@ identification string.
   `RekeyInterval`, when the peer asks or when the application asks. While it runs, messages of the layers above are held and sent
   under the new keys.
 - A server disconnects a peer that starts more than four rekeys before authenticating.
+- A key exchange costs much more work than the bytes that ask for it, so those the peer starts are limited, in both roles. One
+  is free when enough traffic has passed since the last: what was received, plus a sixteenth of the channel data sent, comes to
+  512 KiB for finite-field Diffie-Hellman (group exchange included) or 4 KiB for any other method. Otherwise it is paid for from
+  a budget of 16 finite-field or 512 other exchanges, which refills at one finite-field or 32 other exchanges every 10 seconds.
+  When the budget is spent the connection ends with reason `KEY_EXCHANGE_FAILED`.
+- For a peer's `RekeyLimit` this means: with elliptic-curve and hybrid exchanges, any value of 4 KiB or more is free. With
+  finite-field groups, 1M or more is free while the peer is sending to us; while we are sending to it, it takes about 8M.
+  Below that a busy connection is cut after some 16 exchanges.
 - A rekey that does not finish within `KeyExchangeTimeout` closes the connection.
 - Closing the connection zeroes the keys, the shared secret and the ephemeral private keys.
 - A client verifies the server's signature before asking about the host key, and sends nothing until the key is accepted. A

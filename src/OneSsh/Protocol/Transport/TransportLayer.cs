@@ -61,6 +61,7 @@ internal sealed partial class TransportLayer : ProtocolLayer
     private uint _sendSequence;
     private long _receivedBytes;
     private long _sentBytes;
+    private long _sentData;          // of those, the packets carrying channel data
     private long _receivedPackets;
     private long _sentPackets;
     private int _pendingLength = -1;
@@ -712,6 +713,11 @@ internal sealed partial class TransportLayer : ProtocolLayer
         _sendSequence++;
         _sentPackets++;
         _sentBytes += total;
+        if (number is (byte)SshMessageNumber.ChannelData or (byte)SshMessageNumber.ChannelExtendedData)
+        {
+            _sentData += total;
+        }
+
         if (_sendSequence == 0 && !_initialDone)
         {
             throw Error("the sequence number wrapped during the first key exchange");

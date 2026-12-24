@@ -20,6 +20,17 @@ internal sealed partial class TransportLayer
     private const long MaxPacketsPerKey = 1L << 31;          // RFC 4344 §3.1
     private const int MaxRekeysBeforeAuthentication = 4;     // each costs a server a signature
 
+    // A key exchange costs far more work than the bytes that ask for it. One the peer starts is free when enough traffic has
+    // passed since the last; otherwise it is paid for from a budget that refills with time. Finite-field exchanges take some
+    // 200 ms in managed code and the others a few milliseconds, hence two prices and two thresholds. With them, 1 MB from a
+    // hostile peer buys a few seconds of work at most, and a peer that rekeys by volume or by the minute never runs out.
+    private const long FreeFiniteFieldTraffic = 512 << 10; // OpenSSH set to 1M asks again after some 770 KiB
+    private const long FreeTraffic = 4 << 10;
+    private const int SentDataShare = 16;                    // what we send counts for less: the peer need not pay for it
+    private const double FiniteFieldPrice = 32;
+    private const double RekeyBudget = 16 * FiniteFieldPrice;
+    private const double RekeyRefillPerSecond = FiniteFieldPrice / 10;
+
     /// <summary>Client: the server's signature over the first exchange hash, which is the session identifier.</summary>
     public ReadOnlyMemory<byte> HostKeySignature { get; private set; }
     private const uint GroupMinimumBits = 2048;              // RFC 8270
@@ -36,6 +47,8 @@ internal sealed partial class TransportLayer
     private TimeSpan _lastKeepAlive;
     private int _unanswered;
     private int _rekeysBeforeAuthentication;
+    private double _rekeyBudget = RekeyBudget;
+    private TimeSpan _rekeyBudgetAt;
     private bool _initialDone;
     private bool _strict;
     private bool _peerWantsExtensions;
@@ -325,6 +338,7 @@ internal sealed partial class TransportLayer
             throw Error("too many key exchanges before authentication");
         }
 
+        bool askedByPeer = _initialDone && _exchange is null;
         Exchange exchange = SendKexInit(peer);
         exchange.PeerInit = peer;
         exchange.PeerPayload = payload.ToArray();
@@ -333,6 +347,10 @@ internal sealed partial class TransportLayer
         SshNegotiatedAlgorithms chosen = Negotiation.Negotiate(Host.Role, exchange.Own, peer, _algorithms, protect, _strict, exchange.SentWithoutPeer);
         exchange.Algorithms = chosen;
         exchange.Method = KeyExchangeMethod.Create(chosen.KeyExchange);
+        if (askedByPeer)
+        {
+            ChargeForExchange(exchange.Method.Format != KexWireFormat.Ecdh);
+        }
 
         // RFC 4253 §7: a guessed packet that guessed wrong is ignored.
         exchange.SkipGuess = peer.FirstKexPacketFollows
@@ -357,6 +375,25 @@ internal sealed partial class TransportLayer
             ISshMessage init = exchange.Method.Format == KexWireFormat.Ecdh ? new KexEcdhInitMessage(value) : new KexDhInitMessage(value);
             SendPayload(init.ToPayload());
             exchange.Step = Step.ClientReply;
+        }
+    }
+
+    private void ChargeForExchange(bool finiteField)
+    {
+        _rekeyBudget = Math.Min(RekeyBudget, _rekeyBudget + (Math.Max(0, (Host.Now - _rekeyBudgetAt).TotalSeconds) * RekeyRefillPerSecond));
+        _rekeyBudgetAt = Host.Now;
+        if (_receivedBytes + (_sentData / SentDataShare) >= (finiteField ? FreeFiniteFieldTraffic : FreeTraffic))
+        {
+            return;
+        }
+
+        _rekeyBudget -= finiteField ? FiniteFieldPrice : 1;
+        if (_rekeyBudget < 0)
+        {
+            throw new SshProtocolException(SshDisconnectReason.KeyExchangeFailed, finiteField
+                ? "The peer asked for new keys too often, with too little traffic in between, for finite-field Diffie-Hellman. "
+                    + "Raise its RekeyLimit, or use an elliptic-curve or hybrid key exchange."
+                : "The peer asked for new keys too often, with too little traffic in between. Raise its RekeyLimit.");
         }
     }
 
@@ -580,7 +617,7 @@ internal sealed partial class TransportLayer
         WritePacket(new NewKeysMessage().ToPayload());
         _sendProtector.Dispose();
         _sendProtector = send;
-        _sentBytes = _sentPackets = 0;
+        _sentBytes = _sentPackets = _sentData = 0;
         if (_strict)
         {
             _sendSequence = 0;
