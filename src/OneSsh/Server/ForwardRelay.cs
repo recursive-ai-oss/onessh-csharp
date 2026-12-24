@@ -7,9 +7,11 @@ namespace RecursiveAI.OneSsh.Server;
 /// <summary>Carries one forwarded connection between its socket and its channel until both directions have ended.</summary>
 internal static class ForwardRelay
 {
-    // What a closed channel still holds goes on to the socket for as long as it takes some of it within this time, however slowly
-    // that is. Once the relay is told to stop, all of it has this long.
-    private static readonly TimeSpan CloseDrain = TimeSpan.FromSeconds(10);
+    // What a closed channel still holds goes on to the socket for as long as the socket takes some of it within StallLimit. A full
+    // socket takes more only once a good part of its buffer is free, up to about 1.5 MB on Linux, so this is long enough for a
+    // reader of a few kilobytes a second. Once the relay is told to stop, all of it has StopLimit.
+    private static readonly TimeSpan StallLimit = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan StopLimit = TimeSpan.FromSeconds(10);
 
     private const int BufferSize = 32 * 1024;
 
@@ -20,7 +22,9 @@ internal static class ForwardRelay
     /// <param name="released">Called once the socket is gone, before the channel is closed from here: a client that hears of the
     /// close may open the next one at once.</param>
     /// <param name="stop">Ends the relay.</param>
-    public static async Task RunAsync(Socket socket, SshChannelStreams streams, Action released, CancellationToken stop)
+    /// <param name="time">The clock for the wait on a socket that takes nothing.</param>
+    public static async Task RunAsync(
+        Socket socket, SshChannelStreams streams, Action released, CancellationToken stop, TimeProvider? time = null)
     {
         using var cancel = new CancellationTokenSource();
 
@@ -59,7 +63,7 @@ internal static class ForwardRelay
             if (streams.Completion.IsCompleted)
             {
                 await streams.Completion.ConfigureAwait(false);
-                await DrainAsync(toTarget, delivered, stop).ConfigureAwait(false);
+                await DrainAsync(toTarget, delivered, time ?? TimeProvider.System, stop).ConfigureAwait(false);
             }
 
             complete = true;
@@ -88,16 +92,16 @@ internal static class ForwardRelay
         }
     }
 
-    private static async Task DrainAsync(Task copy, Progress delivered, CancellationToken stop)
+    private static async Task DrainAsync(Task copy, Progress delivered, TimeProvider time, CancellationToken stop)
     {
         using var stopped = new CancellationTokenSource();
-        using CancellationTokenRegistration stopping = stop.Register(() => stopped.CancelAfter(CloseDrain));
+        using CancellationTokenRegistration stopping = stop.Register(() => stopped.CancelAfter(StopLimit));
         while (true)
         {
             long before = delivered.Bytes;
             try
             {
-                await copy.WaitAsync(CloseDrain, stopped.Token).ConfigureAwait(false);
+                await copy.WaitAsync(StallLimit, time, stopped.Token).ConfigureAwait(false);
                 return;
             }
             catch (TimeoutException) when (delivered.Bytes != before)

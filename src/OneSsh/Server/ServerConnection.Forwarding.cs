@@ -145,7 +145,7 @@ internal sealed partial class ServerConnection
         AuditForward(principal, type, target, address, originator, closed: false);
         try
         {
-            await ForwardRelay.RunAsync(socket, streams, slot.Dispose, stop ?? ForwardStop.Token).ConfigureAwait(false);
+            await ForwardRelay.RunAsync(socket, streams, slot.Dispose, stop ?? ForwardStop.Token, _state.Time).ConfigureAwait(false);
         }
         finally
         {

@@ -269,8 +269,9 @@ file (a socket left behind by a crash must be removed by hand) and is removed wh
 links: do not grant a directory in which the principal can create them.
 
 **Ending.** Listeners end on cancellation, on drain and with the connection; forwarded connections end with their channel or the
-connection. What a channel the client closed still holds goes on to the socket for as long as the socket takes some of it every
-10 seconds; once the server is told to stop, all of it has 10 seconds. After that the socket is cut. When the connection is lost or the server stops, TCP sockets are reset, so that a cut-off stream is not taken for a
+connection. What a channel the client closed still holds goes on to the socket for as long as the socket takes some of it within
+10 minutes; a full socket takes more only in large steps, so a reader needs a few kilobytes a second. Once the server is told to
+stop, all of it has 10 seconds. After that the socket is cut. When the connection is lost or the server stops, TCP sockets are reset, so that a cut-off stream is not taken for a
 complete one (a Unix socket has no reset; on macOS none is sent either, because a peer that is reading can miss it and wait for
 ever, so there a cut connection looks like a normal end). A drain does not wait for forwarded connections.
 

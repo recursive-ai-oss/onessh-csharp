@@ -36,7 +36,7 @@ public class ForwardCloseTests
 
         public FakeChannel Channel => Engine.Channels[_channel];
 
-        public static async Task<Rig> StartAsync()
+        public static async Task<Rig> StartAsync(TimeProvider? time = null)
         {
             var rig = new Rig();
             var settings = new SshClientSettings { Host = "example.test", UserName = "u", HostKeyVerifier = new Trusting() };
@@ -60,7 +60,7 @@ public class ForwardCloseTests
                 listener.Listen();
                 rig.Target = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
                 await rig.Target.ConnectAsync(address);
-                rig.Relay = ForwardRelay.RunAsync(await listener.AcceptAsync(), streams, () => { }, default);
+                rig.Relay = ForwardRelay.RunAsync(await listener.AcceptAsync(), streams, () => { }, default, time);
             }
             finally
             {
@@ -84,27 +84,17 @@ public class ForwardCloseTests
             Engine.Post(new ChannelClosed(_channel));
         }
 
-        /// <summary>Reads to the end of the stream, waiting after each of the first <paramref name="pauses"/> steps.</summary>
-        public async Task<byte[]> ReadToEndAsync(int pauses, TimeSpan pause)
+        public async Task<byte[]> ReadToEndAsync()
         {
             var received = new MemoryStream();
             byte[] buffer = new byte[64 * 1024];
-            for (int since = 0, paused = 0; ;)
+            int count;
+            while ((count = await Target.ReceiveAsync(buffer).WaitAsync(Patience)) > 0)
             {
-                int count = await Target.ReceiveAsync(buffer).WaitAsync(Patience);
-                if (count == 0)
-                {
-                    return received.ToArray();
-                }
-
                 received.Write(buffer, 0, count);
-                if (paused < pauses && (since += count) >= buffer.Length)
-                {
-                    since = 0;
-                    paused++;
-                    await Task.Delay(pause);
-                }
             }
+
+            return received.ToArray();
         }
 
         public async ValueTask DisposeAsync()
@@ -129,24 +119,55 @@ public class ForwardCloseTests
         Assert.False(rig.Relay.IsCompleted);
         rig.SendAndClose("tail"u8.ToArray());
 
-        Assert.Equal("tail"u8.ToArray(), await rig.ReadToEndAsync(0, TimeSpan.Zero));
+        Assert.Equal("tail"u8.ToArray(), await rig.ReadToEndAsync());
         await rig.Relay.WaitAsync(Patience);
     }
 
-    // Takes longer in all than the relay waits for a socket that takes nothing.
+    // A reader that lags for minutes is waited for: a full socket says it has taken something only in large steps.
     [Fact]
-    public async Task ASlowReaderGetsAllThatAClosedChannelStillHeld()
+    public async Task WhatAClosedChannelStillHeldWaitsMinutesForASlowReader()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets as a socket pair.");
-        await using Rig rig = await Rig.StartAsync();
+        var time = new ManualTime();
+        await using Rig rig = await Rig.StartAsync(time);
         byte[] sent = new byte[FakeEngine.Window * 3];
         new Random(45).NextBytes(sent);
         rig.SendAndClose(sent);
+        await Armed(time);
 
-        byte[] received = await rig.ReadToEndAsync(3, TimeSpan.FromSeconds(4));
+        time.Advance(TimeSpan.FromMinutes(9));
+        byte[] received = await rig.ReadToEndAsync();
 
-        Assert.Equal(sent.Length, received.Length);
         Assert.Equal(sent, received);
         await rig.Relay.WaitAsync(Patience);
+    }
+
+    [Fact]
+    public async Task ASocketThatTakesNothingIsCutInTheEnd()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets as a socket pair.");
+        var time = new ManualTime();
+        await using Rig rig = await Rig.StartAsync(time);
+        rig.SendAndClose(new byte[FakeEngine.Window * 3]);
+        await Armed(time);
+
+        // Once more for the case that the socket was still taking bytes when the wait began.
+        for (int i = 0; i < 2 && !rig.Relay.IsCompleted; i++)
+        {
+            await Armed(time);
+            time.Advance(TimeSpan.FromMinutes(11));
+            await Task.WhenAny(rig.Relay, Task.Delay(TimeSpan.FromSeconds(1)));
+        }
+
+        await rig.Relay.WaitAsync(Patience);
+    }
+
+    private static async Task Armed(ManualTime time)
+    {
+        for (int i = 0; !time.HasTimerDue; i++)
+        {
+            Assert.True(i < 500, "the relay did not start waiting");
+            await Task.Delay(20);
+        }
     }
 }
