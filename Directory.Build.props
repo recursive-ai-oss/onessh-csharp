@@ -32,7 +32,7 @@
   <PropertyGroup Label="OneCrypto">
     <!-- To build against a OneCrypto from a local folder, set OneCryptoFeed (a property or an environment variable) to the folder
          holding its packages, which becomes a restore source, and OneCryptoVersion to the version there if it is not this one. -->
-    <OneCryptoVersion Condition="'$(OneCryptoVersion)' == ''">1.1.0</OneCryptoVersion>
+    <OneCryptoVersion Condition="'$(OneCryptoVersion)' == ''">1.1.1</OneCryptoVersion>
     <RestoreAdditionalProjectSources Condition="'$(OneCryptoFeed)' != ''">$(RestoreAdditionalProjectSources);$(OneCryptoFeed)</RestoreAdditionalProjectSources>
   </PropertyGroup>
 
