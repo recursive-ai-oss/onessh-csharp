@@ -80,12 +80,12 @@ internal sealed partial class ConnectionLayer
             {
                 if (channel.IdleTimeout > TimeSpan.Zero)
                 {
-                    Take(channel.LastActive + channel.IdleTimeout);
+                    Take(TimeLimit.After(channel.LastActive, channel.IdleTimeout));
                 }
 
                 if (global > TimeSpan.Zero)
                 {
-                    Take(_lastTraffic + global);
+                    Take(TimeLimit.After(_lastTraffic, global));
                 }
             }
 
@@ -103,10 +103,10 @@ internal sealed partial class ConnectionLayer
         }
 
         TimeSpan global = GlobalTimeout;
-        bool all = global > TimeSpan.Zero && Host.Now >= _lastTraffic + global;
+        bool all = global > TimeSpan.Zero && Host.Now >= TimeLimit.After(_lastTraffic, global);
         foreach (Channel channel in _channels.Values.Where(IsOpen).ToArray())
         {
-            bool own = channel.IdleTimeout > TimeSpan.Zero && Host.Now >= channel.LastActive + channel.IdleTimeout;
+            bool own = channel.IdleTimeout > TimeSpan.Zero && Host.Now >= TimeLimit.After(channel.LastActive, channel.IdleTimeout);
             if (own || all)
             {
                 Host.Raise(own

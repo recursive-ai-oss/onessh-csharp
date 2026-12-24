@@ -134,7 +134,7 @@ internal sealed partial class AuthenticationLayer : ProtocolLayer
     {
         if (_deadline is null && Host.Limits.AuthenticationTimeout > TimeSpan.Zero)
         {
-            _deadline = Host.Now + Host.Limits.AuthenticationTimeout;
+            _deadline = TimeLimit.After(Host.Now, Host.Limits.AuthenticationTimeout);
         }
 
         return _deadline;

@@ -16,6 +16,7 @@ namespace RecursiveAI.OneSsh.Server;
 internal sealed partial class ServerConnection : ISshEventHandler
 {
     private static readonly TimeSpan GraceMargin = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan LongestGrace = TimeSpan.FromDays(24);
 
     // How long a drain waits for the client to close the channel of a program that has ended.
     private static readonly TimeSpan CloseWait = TimeSpan.FromSeconds(10);
@@ -89,7 +90,9 @@ internal sealed partial class ServerConnection : ISshEventHandler
     /// <summary><paramref name="createEngine"/> is given what is left of the grace time once the connection is admitted.</summary>
     internal async Task RunAsync(Func<TimeSpan, IProtocolEngine> createEngine, Stream transport, CancellationToken cancellationToken)
     {
+        // A timer takes some 49 days at most, and the margin below is added to this.
         TimeSpan grace = _state.Settings.Limits.AuthenticationTimeout;
+        grace = grace > LongestGrace ? LongestGrace : grace;
         bool limited = grace > TimeSpan.Zero;
         long arrived = _state.Time.GetTimestamp();
 

@@ -3,6 +3,8 @@ using System.Numerics;
 using System.Security.Cryptography;
 using RecursiveAI.OneSsh.Messages;
 
+using RecursiveAI.OneSsh.Protocol.Transport;
+
 namespace RecursiveAI.OneSsh.Protocol.Connection;
 
 // Data transfer and flow control (RFC 4254 §5.2).
@@ -71,7 +73,8 @@ internal sealed partial class ConnectionLayer
                 break;
             }
 
-            long room = (long)Limits.MaxBufferedBytes - Host.PendingOutputBytes - header;
+            // Half of what the transport queues at most, so that a very large limit makes data wait and does not end in its error.
+            long room = (long)Math.Min(Limits.MaxBufferedBytes, TransportLayer.MaxQueuedOutput / 2) - Host.PendingOutputBytes - header;
             int length = (int)Math.Min(Math.Min(data.Length - sent, maxChunk), Math.Min(channel.RemoteWindow, room));
             if (length <= 0)
             {

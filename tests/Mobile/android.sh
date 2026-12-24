@@ -112,6 +112,14 @@ done
 [ -n "$booted" ] || { tail -20 "$scratch/emulator.log"; echo "FAIL emulator start"; exit 1; }
 echo "Android $(adb -s "$serial" shell getprop ro.build.version.release | tr -d '\r') API $(adb -s "$serial" shell getprop ro.build.version.sdk | tr -d '\r')"
 
+# The system reports that it has started before its Wi-Fi is up, and drops the network it had until then: in between an app's connect fails with "Network is unreachable".
+network=
+for i in $(seq 60); do
+    if adb -s "$serial" shell dumpsys connectivity 2>/dev/null | grep -qE 'ni\{WIFI CONNECTED.*IS_VALIDATED'; then network=1; break; fi
+    sleep 2
+done
+[ -n "$network" ] && echo "network up after $i checks" || echo "no Wi-Fi reported; trying anyway"
+
 adb -s "$serial" logcat -G 16M || true
 
 # $1 is the variant. 10.0.2.2 is how the emulator reaches this machine's loopback.

@@ -84,7 +84,7 @@ internal sealed partial class TransportLayer
     {
         if (RekeyUnderWay())
         {
-            _exchangeDue ??= Host.Now + Host.Limits.KeyExchangeTimeout;
+            _exchangeDue ??= TimeLimit.After(Host.Now, Host.Limits.KeyExchangeTimeout);
             if (_exchangeDue <= Host.Now)
             {
                 throw new SshProtocolException(SshDisconnectReason.KeyExchangeFailed, "The key exchange did not finish in time.");
@@ -167,14 +167,14 @@ internal sealed partial class TransportLayer
     private TimeSpan? RekeyAt()
     {
         TimeSpan interval = Host.Limits.RekeyInterval;
-        return _initialDone && _exchange is null && interval > TimeSpan.Zero ? _keysSince + interval : null;
+        return _initialDone && _exchange is null && interval > TimeSpan.Zero ? TimeLimit.After(_keysSince, interval) : null;
     }
 
     private TimeSpan? KeepAliveAt()
     {
         TimeSpan interval = Host.Limits.KeepAliveInterval;
         return IsAuthenticated && interval > TimeSpan.Zero
-            ? (_lastReceived > _lastKeepAlive ? _lastReceived : _lastKeepAlive) + interval
+            ? TimeLimit.After(_lastReceived > _lastKeepAlive ? _lastReceived : _lastKeepAlive, interval)
             : null;
     }
 

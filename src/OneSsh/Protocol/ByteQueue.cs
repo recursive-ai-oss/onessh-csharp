@@ -23,7 +23,7 @@ internal sealed class ByteQueue : IDisposable
     /// <summary>Returns room for exactly <paramref name="count"/> more bytes, already counted as written.</summary>
     public Span<byte> Append(int count)
     {
-        if (_end + count > _buffer.Length)
+        if (count > _buffer.Length - _end)
         {
             MakeRoom(count);
         }
@@ -52,13 +52,20 @@ internal sealed class ByteQueue : IDisposable
         _start = _end = 0;
     }
 
+    // Doubles, up to the longest array there is. The limits on output and input are set so that it is never passed.
+    internal static int Grow(int capacity, long needed) =>
+        needed <= Array.MaxLength
+            ? (int)Math.Min(Array.MaxLength, Math.Max(Math.Max(2L * capacity, needed), 4096))
+            : throw new SshProtocolException(SshDisconnectReason.ByApplication, "More is queued than a buffer can hold.");
+
     private void MakeRoom(int count)
     {
         int length = Length;
         // Sliding the unread bytes to the front pays off only while they leave a good part of the buffer free. A backlog that nearly
         // fills it would otherwise be copied again for every few bytes appended.
-        bool slide = length + count <= _buffer.Length && length <= _buffer.Length - (_buffer.Length / 4);
-        byte[] target = slide ? _buffer : new byte[Math.Max(Math.Max(_buffer.Length * 2, length + count), 4096)];
+        long needed = (long)length + count;
+        bool slide = needed <= _buffer.Length && length <= _buffer.Length - (_buffer.Length / 4);
+        byte[] target = slide ? _buffer : new byte[Grow(_buffer.Length, needed)];
         _buffer.AsSpan(_start, length).CopyTo(target);
         if (target != _buffer)
         {

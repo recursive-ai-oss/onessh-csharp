@@ -51,6 +51,16 @@ public sealed class ConnectionFlowTests
         Assert.Equal(0, server.Layer.SendData(s, new byte[500], null));
     }
 
+    // Above what the transport queues, a very large limit makes data wait rather than end in the transport's error.
+    [Fact]
+    public void SendingStopsWellUnderWhatTheTransportQueues()
+    {
+        ConnectionTestHost server = Server(SshLimits.Default with { MaxBufferedBytes = int.MaxValue });
+        uint s = server.PeerOpens(new SessionOpenData());
+        server.PendingOutputBytes = 1 << 29;
+        Assert.Equal(0, server.Layer.SendData(s, new byte[500], null));
+    }
+
     [Fact]
     public void DataBeyondTheWindowIsAViolation()
     {

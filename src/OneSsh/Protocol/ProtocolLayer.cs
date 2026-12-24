@@ -4,6 +4,13 @@ using RecursiveAI.OneSsh.Server;
 
 namespace RecursiveAI.OneSsh.Protocol;
 
+/// <summary>Deadlines from limits a caller sets, which may be as long as a <see cref="TimeSpan"/> can say.</summary>
+internal static class TimeLimit
+{
+    public static TimeSpan After(TimeSpan from, TimeSpan wait) =>
+        wait > TimeSpan.Zero && from > TimeSpan.MaxValue - wait ? TimeSpan.MaxValue : from + wait;
+}
+
 /// <summary>What a layer may ask of the engine that holds it. The engine implements this; layers never see each other.</summary>
 internal interface ILayerHost
 {

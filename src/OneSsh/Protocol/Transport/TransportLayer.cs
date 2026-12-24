@@ -80,7 +80,7 @@ internal sealed partial class TransportLayer : ProtocolLayer
         _host = host;
         Options = options;
         _algorithms = SshAlgorithms.Available(options.Algorithms);
-        _maxPacketLength = Math.Max(MinimumPacketLimit, options.Limits.MaxPacketLength);
+        _maxPacketLength = Math.Clamp(options.Limits.MaxPacketLength, MinimumPacketLimit, LargestPacketLimit);
     }
 
     public SshEngineOptions Options { get; }
@@ -93,9 +93,14 @@ internal sealed partial class TransportLayer : ProtocolLayer
 
     private int _heldPackets;
 
+    // Whatever SshLimits says, so that what is queued fits an array and its sizes an int, with room for one more message.
+    internal const int MaxQueuedOutput = 1 << 30;
+    private const int LargestPacketLimit = (1 << 30) - 1;
+
     /// <summary>Bytes queued for the peer. Messages waiting for a key exchange to finish count with what they may take on the
     /// wire, which for small ones is many times their own size.</summary>
-    public int PendingOutputBytes => _output.Length + _held.Length + (_heldPackets * HeldPacketOverhead);
+    public int PendingOutputBytes =>
+        (int)Math.Min(int.MaxValue, _output.Length + (long)_held.Length + ((long)_heldPackets * HeldPacketOverhead));
 
     public ReadOnlyMemory<byte> SessionId { get; private set; }
 
@@ -138,7 +143,10 @@ internal sealed partial class TransportLayer : ProtocolLayer
             _lastReceived = Host.Now;
 
             // While a question is pending nothing is consumed, so what a caller pushes anyway has to be bounded.
-            if (_host.IsInputPaused && (long)_input.Length + data.Length > (long)Host.Limits.MaxBufferedBytes + _maxPacketLength)
+            long most = _host.IsInputPaused
+                ? Math.Min((long)Host.Limits.MaxBufferedBytes + _maxPacketLength, Array.MaxLength)
+                : Array.MaxLength;
+            if ((long)_input.Length + data.Length > most)
             {
                 Fail(new SshProtocolException(SshDisconnectReason.ProtocolError, "The peer sent too much while a decision was pending."));
                 return;
@@ -167,7 +175,7 @@ internal sealed partial class TransportLayer : ProtocolLayer
         }
 
         // A peer that stops reading must not make us grow without bound, and one that has not authenticated gets far less room.
-        long limit = (2L * Host.Limits.MaxBufferedBytes) + _maxPacketLength;
+        long limit = Math.Min((2L * Host.Limits.MaxBufferedBytes) + _maxPacketLength, MaxQueuedOutput);
         if (PendingOutputBytes > (IsAuthenticated ? limit : Math.Min(limit, MaxUnauthenticatedOutput)))
         {
             Fail(new SshProtocolException(SshDisconnectReason.ByApplication, "The peer is not reading; the output buffer is full."));
