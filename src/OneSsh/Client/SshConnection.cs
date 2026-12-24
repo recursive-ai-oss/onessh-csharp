@@ -191,6 +191,7 @@ public sealed partial class SshConnection : IAsyncDisposable
         var driver = new SshDriver(engine, transport, handler, settings.TimeProvider, settings.Limits)
         {
             TracksIdleChannels = !settings.ChannelTimeouts.IsEmpty,
+            Lingers = true,
         };
         try
         {

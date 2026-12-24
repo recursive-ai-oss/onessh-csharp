@@ -55,3 +55,12 @@ After authentication, a silent peer is asked for a reply every `KeepAliveInterva
 by `ping@openssh.com` when the peer has it. A peer that offers neither gets `SSH_MSG_IGNORE`, which keeps the path open but
 cannot show that the peer is gone. A ping is answered only after authentication, outside a key exchange and while the peer is
 reading (`PROTOCOL` §1.8).
+
+## Closing the socket
+
+Closing a TCP socket with unread bytes in it sends a reset, which drops what was still on its way out, the disconnect message
+included. So a socket that the client opened, or that `SshServerListener` accepted, is closed in two steps: the sending side is
+ended, then what still arrives is read and dropped until the peer closes, for at most 1 second and 4 MiB. Disposing a connection
+whose server does not close takes that second longer. The listener does this after the connection has given up its place among
+the unauthenticated and whatever `AdmitConnection` returned, for at most 64 sockets at a time; further ones are closed at
+once. A transport stream the application supplies is closed as it is.

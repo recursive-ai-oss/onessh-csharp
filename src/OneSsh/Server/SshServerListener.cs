@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Threading;
+using RecursiveAI.OneSsh.Runtime;
 
 namespace RecursiveAI.OneSsh.Server;
 
@@ -13,6 +15,10 @@ public sealed class SshServerListener : IAsyncDisposable
     private readonly Socket _socket;
     private readonly CancellationTokenSource _accepting = new();
     private readonly CancellationTokenSource _abort = new();
+
+    // Sockets of ended connections still being read out; beyond this many, one is closed at once.
+    private const int MaxLingering = 64;
+    private int _lingering;
     private readonly ConcurrentDictionary<ServerConnection, Task> _connections = new();
 
     private SshServerListener(SshServerState state, Socket socket)
@@ -194,6 +200,17 @@ public sealed class SshServerListener : IAsyncDisposable
         started.SetResult();
     }
 
+    private async Task CloseAsync(Socket socket)
+    {
+        if (Interlocked.Increment(ref _lingering) <= MaxLingering)
+        {
+            await SocketLinger.DrainAsync(socket).ConfigureAwait(false);
+        }
+
+        Interlocked.Decrement(ref _lingering);
+        socket.Dispose();
+    }
+
     private async Task ServeAsync(ServerConnection connection, Socket socket, SshServerState.Admission admission, Task listed)
     {
         // Leave the accept loop, and do not remove the entry before it has been added.
@@ -201,7 +218,7 @@ public sealed class SshServerListener : IAsyncDisposable
         try
         {
             using (admission)
-            using (var stream = new NetworkStream(socket, ownsSocket: true))
+            using (var stream = new NetworkStream(socket, ownsSocket: false))
             {
                 await connection.RunAsync(stream, _abort.Token).ConfigureAwait(false);
             }
@@ -212,6 +229,9 @@ public sealed class SshServerListener : IAsyncDisposable
         }
         finally
         {
+            // The connection has given up its places by now; the socket is all that a peer can still hold, and not many of those.
+            await CloseAsync(socket).ConfigureAwait(false);
+
             // Not awaited: this task is the connection's transport, which disposing the listener waits for.
             _ = connection.Released.ContinueWith(
                 _ => _connections.TryRemove(connection, out Task? _),

@@ -95,6 +95,10 @@ internal sealed class SshDriver : IAsyncDisposable
 
     private TimeSpan Now => _time.GetElapsedTime(_origin);
 
+    /// <summary>Set when a socket transport is to be read out before it is closed (<see cref="SocketLinger"/>). A server's
+    /// listener does that itself, once the connection has given up its place among those not yet authenticated.</summary>
+    public bool Lingers { get; init; }
+
     /// <summary>Set when the engine limits how long a channel may be idle.</summary>
     public bool TracksIdleChannels { get; init; }
 
@@ -409,7 +413,20 @@ internal sealed class SshDriver : IAsyncDisposable
 
         // Let the writer send what is queued, the disconnect message last.
         await writer.WaitAsync(TeardownTimeout, _time).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+        // Asked before the pending read is cancelled, which counts as an error of the transport.
+        bool linger;
+        lock (Gate)
+        {
+            linger = Lingers && writer.IsCompletedSuccessfully && _transportError is null;
+        }
+
         await _io.CancelAsync().ConfigureAwait(false);
+        if (linger && _transport is System.Net.Sockets.NetworkStream network)
+        {
+            await SocketLinger.DrainAsync(network.Socket).ConfigureAwait(false);
+        }
+
         await DisposeTransportAsync().ConfigureAwait(false);
         await writer.WaitAsync(TeardownTimeout, _time).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         await _timer.DisposeAsync().ConfigureAwait(false);

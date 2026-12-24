@@ -72,21 +72,37 @@ public partial class LegacyNegotiationTests
             Macs = ["hmac-sha1"],
         };
 
-        async Task ConnectAsync(SshServerSettings server)
+        async Task ConnectAsync(SshServerSettings server, Func<Task>? afterwards = null)
         {
             await using SshServerListener listener = await SshServer.ListenAsync(new IPEndPoint(IPAddress.Loopback, 0), server, token);
-            await using SshConnection connection = await SshConnection.ConnectAsync(new SshClientSettings
+            try
             {
-                Host = "127.0.0.1",
-                Port = listener.LocalEndPoint.Port,
-                UserName = "alice",
-                Credentials = [SshCredential.Key(userKey)],
-                HostKeyVerifier = SshHostKeyVerifiers.PublicKey(server.HostKeys[0].PublicKey),
-                Algorithms = old,
-            }, token);
+                await using SshConnection connection = await SshConnection.ConnectAsync(new SshClientSettings
+                {
+                    Host = "127.0.0.1",
+                    Port = listener.LocalEndPoint.Port,
+                    UserName = "alice",
+                    Credentials = [SshCredential.Key(userKey)],
+                    HostKeyVerifier = SshHostKeyVerifiers.PublicKey(server.HostKeys[0].PublicKey),
+                    Algorithms = old,
+                }, token);
+            }
+            finally
+            {
+                // The client can fail before the server has read what it sent, and stopping the listener would end that.
+                await (afterwards?.Invoke() ?? Task.CompletedTask);
+            }
         }
 
-        await Assert.ThrowsAnyAsync<SshException>(() => ConnectAsync(settings));
+        async Task Audited()
+        {
+            while (!audit.Events.OfType<SshRefusalAudit>().Any())
+            {
+                await Task.Delay(20, token);
+            }
+        }
+
+        await Assert.ThrowsAnyAsync<SshException>(() => ConnectAsync(settings, Audited));
         const string instruction = "set Algorithms = SshAlgorithms.Default(SshRole.Server).Add(\"ssh-rsa\", \"aes128-cbc\", \"hmac-sha1\") in SshServerSettings";
         Assert.Contains(audit.Events.OfType<SshRefusalAudit>(), r => r.Reason.Contains(instruction, StringComparison.Ordinal));
         await ConnectAsync(settings with { Algorithms = SshAlgorithms.Default(SshRole.Server).Add("ssh-rsa", "aes128-cbc", "hmac-sha1") });
