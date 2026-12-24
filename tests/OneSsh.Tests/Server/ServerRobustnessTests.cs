@@ -47,6 +47,40 @@ public class ServerRobustnessTests
         }
     }
 
+    // Several pieces long, so that the comparison with what was parsed crosses their ends.
+    [Theory]
+    [InlineData(100_000, 0)]
+    [InlineData(100_000, 40_000)]
+    [InlineData(100_000, 99_999)]
+    [InlineData(32_768, 32_767)]
+    public void AFileThatDiffersInOneByteOrItsEndIsParsedAgain(int length, int at)
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            var content = new string('a', length).ToCharArray();
+            File.WriteAllText(path, new string(content));
+            DateTime written = File.GetLastWriteTimeUtc(path);
+            var file = new SharedFile<string>(path, Cap, Encoding.UTF8.GetString);
+            Assert.Same(file.Load(), file.Load());
+
+            content[at] = 'b';
+            foreach (string changed in new[] { new string(content), new string(content)[..^1], new string(content) + "c", "" })
+            {
+                File.WriteAllText(path, changed);
+                File.SetLastWriteTimeUtc(path, written);
+                Assert.Equal(changed, file.Load());
+                Assert.Same(file.Load(), file.Load());
+            }
+
+            Assert.Equal(5, file.Parses);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Theory]
     [InlineData(0, 0, 100, true)]
     [InlineData(100, 100, 100, true)]

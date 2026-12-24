@@ -21,6 +21,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
   saying why, not a passphrase error.
 - Documentation: the one-line calls do attempt host-based, password and keyboard-interactive logins, and no published package
   adds SFTP. The packages no longer carry the tag `sftp`.
+- Looking at a file of revoked keys or an `authorized_keys` file costs less: it is compared with what was last read
+  instead of hashed. A server using `SshAuthenticators.RevokedKeys` with a large list was exposed to any client, before
+  login: each public key query costs a look at the whole file, and 1 MB of queries against a 1 MB list took about
+  6 CPU seconds.
 
 ## [1.0.0] - 2026-12-24
 

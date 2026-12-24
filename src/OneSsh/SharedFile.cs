@@ -1,12 +1,11 @@
-using System.Security.Cryptography;
 using System.Threading;
 
 namespace RecursiveAI.OneSsh;
 
 /// <summary>What a file says, for one that anyone can make a server read before authenticating. It is read for every look, since
-/// no time or length tells that a file is the one seen before, but only through a hash: one parsed copy is kept and handed to
-/// every caller while the content stays the same, and one caller at a time holds the content to parse it anew. So what many
-/// callers hold at once does not grow with the file.</summary>
+/// no time or length tells that a file is the one seen before, and compared piece by piece with the content last parsed: one
+/// parsed copy and its content are kept and handed to every caller while the file stays the same, and one caller at a time
+/// holds the file to parse it anew. So what many callers hold at once does not grow with the file.</summary>
 internal sealed class SharedFile<T>(string path, int maxBytes, SharedFile<T>.Parser parse)
     where T : class
 {
@@ -42,12 +41,11 @@ internal sealed class SharedFile<T>(string path, int maxBytes, SharedFile<T>.Par
             Read(stream, maxBytes, chunk => content.Write(chunk.Span));
             ReadOnlySpan<byte> bytes = content.GetBuffer().AsSpan(0, (int)content.Length);
 
-            // Kept under the digest of the very bytes parsed, whatever the file holds by now.
-            byte[] digest = SHA256.HashData(bytes);
-            if (_kept is not { } last || !last.Digest.AsSpan().SequenceEqual(digest))
+            // Kept beside the very bytes parsed, whatever the file holds by now.
+            if (_kept is not { } last || !bytes.SequenceEqual(last.Content))
             {
                 Parses++;
-                last = new(digest, parse(bytes));
+                last = new(bytes.ToArray(), parse(bytes));
                 Volatile.Write(ref _kept, last);
             }
 
@@ -63,11 +61,18 @@ internal sealed class SharedFile<T>(string path, int maxBytes, SharedFile<T>.Par
             return null;
         }
 
+        // Compared rather than hashed: a peer can cause a look with a few bytes (a public key query), and comparing costs a
+        // fraction of a digest of the same file. The contents are public, so the comparison need not take constant time.
         stream.Position = 0;
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        Read(stream, maxBytes, chunk => hash.AppendData(chunk.Span));
+        int at = 0;
+        bool same = true;
+        Read(stream, maxBytes, chunk =>
+        {
+            same = same && chunk.Length <= seen.Content.Length - at && chunk.Span.SequenceEqual(seen.Content.AsSpan(at, chunk.Length));
+            at += chunk.Length;
+        });
         stream.Position = 0;
-        return seen.Digest.AsSpan().SequenceEqual(hash.GetHashAndReset()) ? seen.Value : null;
+        return same && at == seen.Content.Length ? seen.Value : null;
     }
 
     // The limit is on what is read, one byte past it at the most: a file may grow meanwhile, and a device has no length.
@@ -87,5 +92,5 @@ internal sealed class SharedFile<T>(string path, int maxBytes, SharedFile<T>.Par
         }
     }
 
-    private sealed record Kept(byte[] Digest, T Value);
+    private sealed record Kept(byte[] Content, T Value);
 }
