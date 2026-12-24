@@ -18,12 +18,15 @@ public sealed class FloodTestsRunAlone;
 /// forever or guess passwords, while a client from another address keeps getting in. The attackers connect from 127.0.0.2.
 /// <c>ONESSH_FLOOD_SIZE</c> sets how many attacking connections each kind of flood makes (default 120), so that the same test
 /// runs small beside the others and large on a machine of its own; <c>ONESSH_FLOOD_REPORT</c> names a file the figures are
-/// appended to.</summary>
+/// appended to; <c>ONESSH_FLOOD_SECONDS</c> keeps each flood up for that long, logging in once a second.
+/// Descriptors and the server's sockets are counted on Linux only.</summary>
 // It measures the memory of the whole process, so no other test may run beside it.
 [Collection(nameof(FloodTests))]
 public sealed class FloodTests
 {
     private static readonly int Size = int.TryParse(Environment.GetEnvironmentVariable("ONESSH_FLOOD_SIZE"), CultureInfo.InvariantCulture, out int size) ? size : 120;
+
+    private static readonly int Seconds = int.TryParse(Environment.GetEnvironmentVariable("ONESSH_FLOOD_SECONDS"), CultureInfo.InvariantCulture, out int seconds) ? seconds : 0;
 
     private static readonly IPAddress Attacker = IPAddress.Parse("127.0.0.2");
 
@@ -53,6 +56,7 @@ public sealed class FloodTests
         // Once beforehand, so that neither the figures for memory nor for time include loading code.
         await HonestAsync(port, cancellationToken);
         long before = GC.GetTotalMemory(forceFullCollection: true);
+        int descriptorsBefore = Descriptors();
 
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var held = new ConcurrentDictionary<Socket, byte>();
@@ -67,20 +71,46 @@ public sealed class FloodTests
         long memory = GC.GetTotalMemory(forceFullCollection: true) - before;
 
         var times = new List<double>();
-        for (int i = 0; i < 20; i++)
+        long peakMemory = memory;
+        int peakDescriptors = 0, peakSockets = 0;
+        var flooding = Stopwatch.StartNew();
+        for (int i = 0; i < 20 || flooding.Elapsed.TotalSeconds < Seconds; i++)
         {
+            peakDescriptors = Math.Max(peakDescriptors, Descriptors());
+            peakSockets = Math.Max(peakSockets, ServerSockets(port));
             var clock = Stopwatch.StartNew();
             await HonestAsync(port, cancellationToken);
             times.Add(clock.Elapsed.TotalMilliseconds);
+            if (i >= 19 && Seconds > 0)
+            {
+                peakMemory = Math.Max(peakMemory, GC.GetTotalMemory(forceFullCollection: true) - before);
+                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+            }
         }
 
         await stop.CancelAsync();
         await Task.WhenAll(attackers).WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
 
+        // The server recovers: it lets go of every connection, and a login works as before.
+        var recovery = Stopwatch.StartNew();
+        while (ServerSockets(port) > 0 && recovery.Elapsed < TimeSpan.FromSeconds(60))
+        {
+            await Task.Delay(100, cancellationToken);
+        }
+
+        double recoveryMs = recovery.Elapsed.TotalMilliseconds;
+        int socketsAfter = ServerSockets(port);
+        var last = Stopwatch.StartNew();
+        await HonestAsync(port, cancellationToken);
+        double loginAfter = last.Elapsed.TotalMilliseconds;
+        await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+        long memoryAfter = GC.GetTotalMemory(forceFullCollection: true) - before;
+        int descriptorsAfter = Descriptors();
+
         times.Sort();
         long each = connections == 0 ? 0 : Math.Max(0, memory) / connections;
         string figures = string.Create(CultureInfo.InvariantCulture,
-            $"flood={flood} attempts={Size} held={connections} refused={audit.Refused} bytes-per-held-connection={each} honest-median-ms={times[times.Count / 2]:F0} honest-worst-ms={times[^1]:F0}");
+            $"flood={flood} attempts={Size} held={connections} refused={audit.Refused} bytes-per-held-connection={each} honest-median-ms={times[times.Count / 2]:F0} honest-worst-ms={times[^1]:F0} honest-logins={times.Count} peak-heap-growth-bytes={peakMemory} heap-growth-after-bytes={memoryAfter} descriptors-before={descriptorsBefore} descriptors-peak={peakDescriptors} descriptors-after={descriptorsAfter} server-sockets-peak={peakSockets} server-sockets-after={socketsAfter} recovery-ms={recoveryMs:F0} login-after-ms={loginAfter:F0}");
         TestContext.Current.TestOutputHelper?.WriteLine(figures);
         if (Environment.GetEnvironmentVariable("ONESSH_FLOOD_REPORT") is { Length: > 0 } report)
         {
@@ -88,10 +118,12 @@ public sealed class FloodTests
         }
 
         // One address holds no more than its share, so another is never turned away, and the share costs little. The memory
-        // bound is generous: it holds both ends of each attacking connection, which live in this process.
+        // bound is generous: it holds both ends of each attacking connection, and every attacker, which live in this process.
         Assert.InRange(connections, 0, settings.ServerLimits.MaxStartupsBegin - 1);
-        Assert.InRange(each, 0, 2 * 1024 * 1024);
+        Assert.InRange(peakMemory, long.MinValue, (connections * 2L * 1024 * 1024) + (Size * 64L * 1024));
         Assert.InRange(times[^1], 0, 10_000);
+        Assert.Equal(0, socketsAfter);
+        Assert.InRange(descriptorsAfter, 0, descriptorsBefore + 32);
     }
 
     [Fact]
@@ -132,6 +164,14 @@ public sealed class FloodTests
         var open = new SshServerState(settings with { ServerLimits = new() { MaxStartupsPerSource = 0 } }, random: _ => 99);
         Assert.All(Enumerable.Range(0, 50), _ => Assert.NotNull(open.TryAdmit(out string? _, From("192.0.2.1"))));
     }
+
+    // Both are 0 where /proc is not there.
+    private static int Descriptors() => OperatingSystem.IsLinux() ? Directory.EnumerateFileSystemEntries("/proc/self/fd").Count() : 0;
+
+    // Accepted connections the server's side still holds: established, or closed by the peer only.
+    private static int ServerSockets(int port) => !OperatingSystem.IsLinux() ? 0 : File.ReadLines("/proc/net/tcp").Skip(1)
+        .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        .Count(field => field[1].EndsWith(":" + port.ToString("X4", CultureInfo.InvariantCulture), StringComparison.Ordinal) && field[3] is "01" or "08");
 
     private static async Task HonestAsync(int port, CancellationToken cancellationToken)
     {
