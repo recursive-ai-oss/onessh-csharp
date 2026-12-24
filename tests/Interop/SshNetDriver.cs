@@ -200,6 +200,7 @@ internal static class SshNetDriver
                     {
                         client.AddForwardedPort(forward);
                         forward.Start();
+                        Console.WriteLine($"ready {host}:{port}");
                         input.CopyTo(Stream.Null);
                     }
 

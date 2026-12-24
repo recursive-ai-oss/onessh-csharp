@@ -117,6 +117,12 @@ internal sealed class FakeChannel(FakeEngine engine, uint id)
 
     public bool CloseReceived { get; set; }
 
+    /// <summary>The engine has processed the peer's close: it takes no more data, though no event has said so yet.</summary>
+    public bool Gone { get; set; }
+
+    /// <summary>Completes when data is offered to a channel that is <see cref="Gone"/>.</summary>
+    public TaskCompletionSource Refused { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     public bool Closed { get; set; }
 
     public byte[] StdoutBytes { get; set; } = [];
@@ -354,6 +360,12 @@ internal sealed class FakeEngine : IProtocolEngine
     public int SendData(uint channel, ReadOnlySpan<byte> data, uint? extendedDataType)
     {
         FakeChannel state = Channels[channel];
+        if (state.Gone)
+        {
+            state.Refused.TrySetResult();
+            throw new InvalidOperationException($"Channel {channel} is closed.");
+        }
+
         int count = Math.Min(Math.Min(data.Length, state.SendWindow), Packet);
         if (count == 0 || _output.Count > 16)
         {

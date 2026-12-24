@@ -7,7 +7,8 @@ namespace RecursiveAI.OneSsh.Server;
 /// <summary>Carries one forwarded connection between its socket and its channel until both directions have ended.</summary>
 internal static class ForwardRelay
 {
-    // How long what a closed channel still holds may take to reach a socket that reads slowly.
+    // What a closed channel still holds goes on to the socket for as long as it takes some of it within this time, however slowly
+    // that is. Once the relay is told to stop, all of it has this long.
     private static readonly TimeSpan CloseDrain = TimeSpan.FromSeconds(10);
 
     private const int BufferSize = 32 * 1024;
@@ -33,9 +34,10 @@ internal static class ForwardRelay
         });
 
         bool complete = false;
+        var delivered = new Progress();
         var network = new NetworkStream(socket, ownsSocket: false);
-        Task toTarget = CopyAsync(streams.Data, network, () => socket.Shutdown(SocketShutdown.Send), cancel.Token);
-        Task toClient = CopyAsync(network, streams.Data, streams.Channel.SendEof, cancel.Token);
+        Task toTarget = CopyAsync(streams.Data, network, () => socket.Shutdown(SocketShutdown.Send), delivered, cancel.Token);
+        Task toClient = CopyAsync(network, streams.Data, streams.Channel.SendEof, null, cancel.Token);
         try
         {
             var pending = new List<Task> { toTarget, toClient };
@@ -57,7 +59,7 @@ internal static class ForwardRelay
             if (streams.Completion.IsCompleted)
             {
                 await streams.Completion.ConfigureAwait(false);
-                await toTarget.WaitAsync(CloseDrain, CancellationToken.None).ConfigureAwait(false);
+                await DrainAsync(toTarget, delivered, stop).ConfigureAwait(false);
             }
 
             complete = true;
@@ -86,7 +88,26 @@ internal static class ForwardRelay
         }
     }
 
-    private static async Task CopyAsync(Stream from, Stream to, Action end, CancellationToken cancellationToken)
+    private static async Task DrainAsync(Task copy, Progress delivered, CancellationToken stop)
+    {
+        using var stopped = new CancellationTokenSource();
+        using CancellationTokenRegistration stopping = stop.Register(() => stopped.CancelAfter(CloseDrain));
+        while (true)
+        {
+            long before = delivered.Bytes;
+            try
+            {
+                await copy.WaitAsync(CloseDrain, stopped.Token).ConfigureAwait(false);
+                return;
+            }
+            catch (TimeoutException) when (delivered.Bytes != before)
+            {
+                // Slow, but still reading.
+            }
+        }
+    }
+
+    private static async Task CopyAsync(Stream from, Stream to, Action end, Progress? progress, CancellationToken cancellationToken)
     {
         await Task.Yield();
         byte[] buffer = new byte[BufferSize];
@@ -94,6 +115,7 @@ internal static class ForwardRelay
         while ((read = await from.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
         {
             await to.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+            progress?.Add(read);
         }
 
         try
@@ -104,5 +126,14 @@ internal static class ForwardRelay
         {
             // The peer is already gone; there is no one to tell.
         }
+    }
+
+    private sealed class Progress
+    {
+        private long _bytes;
+
+        public long Bytes => Interlocked.Read(ref _bytes);
+
+        public void Add(int count) => Interlocked.Add(ref _bytes, count);
     }
 }

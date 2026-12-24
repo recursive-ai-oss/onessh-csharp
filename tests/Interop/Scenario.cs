@@ -836,8 +836,10 @@ internal sealed class Scenario(Row row, Lab lab, string work, CancellationToken 
         Command command = row.Peer.Client(job);
         command.Directory = work;
         await using Child child = Child.Start(command);
-        await Net.WaitAsync(() => Feature == "unix-remote" ? File.Exists(socket) : Net.IsListening(port), child,
-            "the forwarding", cancellationToken).ConfigureAwait(false);
+        // Our drivers say when the forwarding is set up. Waiting for the socket is not enough for them: the server listens before its
+        // reply arrives, and golang.org/x/crypto/ssh refuses a channel for a forward whose reply it has not handled yet (observed).
+        await Net.WaitAsync(() => drivers ? child.Printed("ready ") : Feature == "unix-remote" ? File.Exists(socket) : Net.IsListening(port),
+            child, "the forwarding", cancellationToken).ConfigureAwait(false);
         try
         {
             await (Feature switch

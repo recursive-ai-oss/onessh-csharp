@@ -46,7 +46,7 @@ internal sealed class Child : IAsyncDisposable
     private Child(Process process)
     {
         _process = process;
-        _readOutput = process.StandardOutput.BaseStream.CopyToAsync(_stdout);
+        _readOutput = Task.Run(ReadOutputAsync);
         _readError = Task.Run(async () =>
         {
             while (await process.StandardError.ReadLineAsync().ConfigureAwait(false) is { } line)
@@ -60,6 +60,28 @@ internal sealed class Child : IAsyncDisposable
     }
 
     public bool HasExited => _process.HasExited;
+
+    /// <summary>Whether standard output so far holds this text.</summary>
+    public bool Printed(string text)
+    {
+        lock (_stdout)
+        {
+            return _stdout.GetBuffer().AsSpan(0, (int)_stdout.Length).IndexOf(Encoding.UTF8.GetBytes(text)) >= 0;
+        }
+    }
+
+    private async Task ReadOutputAsync()
+    {
+        byte[] buffer = new byte[64 * 1024];
+        int count;
+        while ((count = await _process.StandardOutput.BaseStream.ReadAsync(buffer).ConfigureAwait(false)) > 0)
+        {
+            lock (_stdout)
+            {
+                _stdout.Write(buffer, 0, count);
+            }
+        }
+    }
 
     public string Log
     {

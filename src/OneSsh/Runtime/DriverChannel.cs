@@ -111,10 +111,16 @@ internal sealed class DriverChannel
                     int sent = 0;
                     if (!TrySend(data.Span[..Math.Min(data.Length, SendSlice)], extendedDataType, out sent))
                     {
-                        throw new IOException("The SSH channel is closed.");
-                    }
+                        if (_awaitingOpen || _driver.Engine.Phase == SshEnginePhase.Closed)
+                        {
+                            throw new IOException("The SSH channel is closed.");
+                        }
 
-                    if (sent > 0)
+                        // The engine has the peer's close and its event has not been read yet. The write fails once it has, so
+                        // that whoever sees the failure also sees <see cref="Completion"/> say why.
+                        wait = _completion.Task;
+                    }
+                    else if (sent > 0)
                     {
                         data = data[sent..];
                         if (data.IsEmpty)
@@ -124,8 +130,10 @@ internal sealed class DriverChannel
 
                         continue;
                     }
-
-                    wait = (_writable ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+                    else
+                    {
+                        wait = (_writable ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+                    }
                 }
             }
 

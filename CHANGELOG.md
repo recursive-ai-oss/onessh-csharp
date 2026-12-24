@@ -134,6 +134,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Server: a forwarded connection that reads slowly is no longer cut 10 seconds after the client closed its channel, losing the
+  rest; and a write that met the client's close before the close had been read no longer cuts the connection.
 - `onessh serve` refuses a host key file that others can read or change.
 - macOS and iOS: a cut forwarded connection is shut down instead of reset, so that its peer cannot be left waiting; it looks
   like a normal end there.
