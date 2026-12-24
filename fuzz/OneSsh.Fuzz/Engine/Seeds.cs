@@ -58,6 +58,9 @@ internal static class Seeds
             0, 0, 1, 6 | Hold, 13, 1, 0, 0, 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 19 | Hold, 254, 19 | Hold, 254, 18,
         ]);
 
+        // A second NEWKEYS ahead of the real one, which the new keys cannot read: with CBC it is swallowed.
+        yield return ("early-new-keys", [3, 7, 21, 3, 7, 1, 21, 0]);
+
         // A channel closed before it was accepted no longer counts against the sessions allowed.
         yield return ("close-before-accept",
         [

@@ -320,6 +320,9 @@ internal sealed class Link : IDisposable
         }
 
         bool newKeys = ReadEvents(handle);
+
+        // With CBC a packet that does not decrypt is swallowed unannounced, not counted, and the connection fails later.
+        _modelValid &= DiscardingOf(Transport) == 0;
         Require(!mustClose || Closed, "a message other than key exchange was accepted during the first key exchange");
         if (_modelValid)
         {
@@ -464,6 +467,9 @@ internal sealed class Link : IDisposable
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_input")]
     private static extern ref ByteQueue InputOf(TransportLayer transport);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_discarding")]
+    private static extern ref int DiscardingOf(TransportLayer transport);
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_held")]
     private static extern ref ByteQueue HeldOf(TransportLayer transport);
