@@ -195,6 +195,29 @@ public sealed class ServerForwardingTests : IDisposable
     private int Closed(string type) => _rig.Audit.Events.OfType<SshForwardAudit>().Count(a => a.ChannelType == type && a.Closed);
 
     [Fact]
+    public async Task AForwardConnectTimeoutLongerThanATimerTakesIsNoError()
+    {
+        await using SshServerListener listener = await Listen(
+            All, s => s with { ServerLimits = s.ServerLimits with { ForwardConnectTimeout = TimeSpan.MaxValue } });
+        using Socket target = Target();
+        int local = TestPorts.Free();
+        int remote = TestPorts.Free();
+        _rig.Start(
+            listener.LocalEndPoint.Port,
+            ["-N", "-L", $"{local}:127.0.0.1:{PortOf(target)}", "-R", $"{remote}:127.0.0.1:{PortOf(target)}"]);
+
+        using (Socket near = await Connect(local))
+        {
+            await Carries(near, target);
+        }
+
+        using (Socket near = await Connect(remote))
+        {
+            await Carries(near, target);
+        }
+    }
+
+    [Fact]
     public async Task LocalAndDynamicForwardsCarryTraffic()
     {
         await using SshServerListener listener = await Listen(All);

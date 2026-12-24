@@ -44,6 +44,8 @@ identification string.
   is held to the same limit.
 - While a decision is pending, input pushed anyway is bounded by `MaxBufferedBytes` plus one packet.
 - A connection whose unsent output passes twice `MaxBufferedBytes` is closed; before authentication the bound is 256 KiB.
+- Whatever the limits say, queued output is at most 1 GiB, of which channel data takes at most 512 MiB, and a packet length
+  accepted is below 1 GiB.
 - A name list holds at most 256 names.
 - With CBC and a MAC over the plaintext, a bad length or MAC is reported only after `MaxPacketLength` plus the MAC has been read
   from the start of the packet, with the same error. Processing time is not equalised.

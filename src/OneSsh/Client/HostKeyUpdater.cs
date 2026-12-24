@@ -44,7 +44,7 @@ internal static class HostKeyUpdater
                 sessionId = driver.Engine.SessionId.ToArray();
             }
 
-            using var deadline = new CancellationTokenSource(settings.ConnectTimeout, settings.TimeProvider);
+            using var deadline = new CancellationTokenSource(settings.ConnectWait, settings.TimeProvider);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(closing, deadline.Token);
             Task<GlobalReply> sent = await globals.SendAsync(driver, request, null, linked.Token).ConfigureAwait(false);
             GlobalReply reply = await sent.WaitAsync(linked.Token).ConfigureAwait(false);

@@ -105,6 +105,9 @@ public sealed record SshClientSettings
     /// <summary>The time allowed to open the transport. Default 30 seconds.</summary>
     public TimeSpan ConnectTimeout { get; init; } = TimeSpan.FromSeconds(30);
 
+    // ConnectTimeout as a timer takes it.
+    internal TimeSpan ConnectWait => Protocol.TimeLimit.ForTimer(ConnectTimeout);
+
     /// <summary>Opens the transport instead of TCP: a proxy command, a WebSocket, a test pipe. The connection owns the stream.</summary>
     public Func<CancellationToken, ValueTask<Stream>>? OpenTransport { get; init; }
 

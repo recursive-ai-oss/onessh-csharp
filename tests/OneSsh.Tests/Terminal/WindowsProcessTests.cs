@@ -93,6 +93,14 @@ public class WindowsProcessTests
     }
 
     [Fact]
+    public async Task AGracePeriodLongerThanATimerTakesIsNoError()
+    {
+        Assert.SkipWhen(Unix, Why);
+        ISshProcess process = await StartAsync(Command("exit 0"), new() { HangupGracePeriod = TimeSpan.MaxValue });
+        await process.DisposeAsync().AsTask().WaitAsync(Patience);
+    }
+
+    [Fact]
     public async Task DisposingEndsTheWholeTree()
     {
         Assert.SkipWhen(Unix, Why);

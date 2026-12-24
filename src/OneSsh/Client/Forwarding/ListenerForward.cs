@@ -151,7 +151,7 @@ internal sealed class ListenerForward : Forward
 
     private async Task<SshTunnelStream> OpenAsync(ChannelOpenData data, CancellationToken stop)
     {
-        using var deadline = new CancellationTokenSource(_settings.ConnectTimeout, _settings.TimeProvider);
+        using var deadline = new CancellationTokenSource(_settings.ConnectWait, _settings.TimeProvider);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(stop, deadline.Token);
         return await SshTunnelStream.OpenAsync(_driver, data, linked.Token).ConfigureAwait(false);
     }
@@ -162,7 +162,7 @@ internal sealed class ListenerForward : Forward
         byte[] buffer = new byte[SocksHandshake.MaxMessageLength];
         (SocksResult Request, int Early)? read;
 
-        using (var deadline = new CancellationTokenSource(_settings.ConnectTimeout, _settings.TimeProvider))
+        using (var deadline = new CancellationTokenSource(_settings.ConnectWait, _settings.TimeProvider))
         using (var linked = CancellationTokenSource.CreateLinkedTokenSource(stop, deadline.Token))
         {
             read = await SocksProxy.ReadRequestAsync(

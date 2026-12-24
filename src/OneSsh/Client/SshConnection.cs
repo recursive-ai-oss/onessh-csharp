@@ -710,7 +710,7 @@ public sealed partial class SshConnection : IAsyncDisposable
 
     internal static async Task<Stream> OpenTransportAsync(SshClientSettings settings, CancellationToken cancellationToken)
     {
-        using var deadline = new CancellationTokenSource(settings.ConnectTimeout, settings.TimeProvider);
+        using var deadline = new CancellationTokenSource(settings.ConnectWait, settings.TimeProvider);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
         try
         {

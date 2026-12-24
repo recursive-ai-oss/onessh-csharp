@@ -530,7 +530,7 @@ internal sealed partial class WindowsProcess
             _inputPump!.Stream.Dispose();
         }
 
-        await Task.WhenAny(_exit.Task, Task.Delay(_grace)).ConfigureAwait(false);
+        await Task.WhenAny(_exit.Task, Task.Delay(Protocol.TimeLimit.ForTimer(_grace))).ConfigureAwait(false);
 
         // Everything left in the job goes, the process included if it is still running.
         _ = Win32.TerminateJobObject(_job, 1);

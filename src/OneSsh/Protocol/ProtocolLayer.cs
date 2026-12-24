@@ -9,6 +9,12 @@ internal static class TimeLimit
 {
     public static TimeSpan After(TimeSpan from, TimeSpan wait) =>
         wait > TimeSpan.Zero && from > TimeSpan.MaxValue - wait ? TimeSpan.MaxValue : from + wait;
+
+    /// <summary>What to give a timer for <paramref name="wait"/>: a timer refuses more than about 49 days, so a longer wait is
+    /// cut to 24 days. Zero, infinite and negative times are passed on as they are.</summary>
+    public static TimeSpan ForTimer(TimeSpan wait) => wait > LongestTimer ? LongestTimer : wait;
+
+    private static readonly TimeSpan LongestTimer = TimeSpan.FromDays(24);
 }
 
 /// <summary>What a layer may ask of the engine that holds it. The engine implements this; layers never see each other.</summary>

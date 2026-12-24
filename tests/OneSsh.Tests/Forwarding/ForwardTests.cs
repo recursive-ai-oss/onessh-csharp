@@ -44,6 +44,23 @@ public class ForwardTests
         Assert.False(File.Exists(local));
     }
 
+    // A timer refuses more than some 49 days; a time limit a caller sets may be longer.
+    [Fact]
+    public async Task AConnectTimeoutLongerThanATimerTakesIsNoError()
+    {
+        await using SshdFixture server = await SshdFixture.StartAsync();
+        await using SshConnection connection = await server.ConnectAsync(change: s => s with { ConnectTimeout = TimeSpan.MaxValue });
+        await using EchoServer tcp = EchoServer.Tcp();
+
+        await using (SshForward local = await connection.ForwardLocalAsync(AnyLoopbackPort, "127.0.0.1", tcp.Port))
+        {
+            await RoundTripAsync(local.BoundEndPoint);
+        }
+
+        await using SshForward remote = await connection.ForwardRemoteAsync("127.0.0.1", 0, "127.0.0.1", tcp.Port).WaitAsync(Patience);
+        await RoundTripAsync(new IPEndPoint(IPAddress.Loopback, remote.BoundPort));
+    }
+
     [Fact]
     public async Task ARefusedDestinationEndsThatConnectionOnly()
     {

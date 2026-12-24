@@ -105,7 +105,7 @@ internal static class JumpChain
     {
         int number = jumps.Count;
         SshClientSettings from = hops[number - 1];
-        using var deadline = new CancellationTokenSource(target.ConnectTimeout, target.TimeProvider);
+        using var deadline = new CancellationTokenSource(target.ConnectWait, target.TimeProvider);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
         try
         {

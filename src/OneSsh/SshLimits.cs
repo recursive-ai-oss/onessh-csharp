@@ -6,7 +6,8 @@ public sealed record SshLimits
     /// <summary>The defaults.</summary>
     public static SshLimits Default { get; } = new();
 
-    /// <summary>The largest packet_length accepted, in bytes. Default 256 KiB; never below the 35000 bytes of RFC 4253 §6.1.</summary>
+    /// <summary>The largest packet_length accepted, in bytes. Default 256 KiB; never below the 35000 bytes of RFC 4253 §6.1, and
+    /// never more than one byte short of 1 GiB.</summary>
     public int MaxPacketLength { get; init; } = 256 * 1024;
 
     /// <summary>The receive window of each channel, in bytes. Default 2 MiB.</summary>
@@ -18,7 +19,8 @@ public sealed record SshLimits
     /// <summary>The most channels open at once. Default 64.</summary>
     public int MaxChannels { get; init; } = 64;
 
-    /// <summary>The most bytes one connection buffers in either direction before it stops accepting more. Default 16 MiB.</summary>
+    /// <summary>The most bytes one connection buffers in either direction before it stops accepting more. Default 16 MiB. Whatever
+    /// is set, queued output never passes 1 GiB, of which channel data takes at most 512 MiB.</summary>
     public int MaxBufferedBytes { get; init; } = 16 * 1024 * 1024;
 
     /// <summary>The most global or channel requests awaiting a reply. Default 64.</summary>

@@ -100,7 +100,7 @@ internal sealed class X11Forwarding(SshClientSettings settings)
     // Nothing reaches the display, and it is not connected to, before the setup showed a cookie we made.
     private async Task ForwardAsync(SshTunnelStream tunnel, CancellationToken closing)
     {
-        using var deadline = new CancellationTokenSource(settings.ConnectTimeout, settings.TimeProvider);
+        using var deadline = new CancellationTokenSource(settings.ConnectWait, settings.TimeProvider);
         using var opening = CancellationTokenSource.CreateLinkedTokenSource(closing, deadline.Token);
         byte[] buffer = new byte[XSetup.MaxLength];
         Socket? socket = null;

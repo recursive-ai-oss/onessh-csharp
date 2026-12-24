@@ -32,6 +32,8 @@ internal sealed partial class ServerConnection
     // Ends every forwarded connection and pending connect. Never disposed: it holds no timer and tasks may still use its token.
     private CancellationTokenSource ForwardStop { get; } = new();
 
+    private TimeSpan ForwardConnectWait => Protocol.TimeLimit.ForTimer(_state.Settings.ServerLimits.ForwardConnectTimeout);
+
     // The core refuses what is not granted before it gets here; asking again costs nothing and keeps a slip there from opening a
     // socket.
     private static bool GrantsOpen(ChannelOpenData data, SshSessionPolicy policy) => data switch
@@ -92,7 +94,7 @@ internal sealed partial class ServerConnection
         string failure = "";
         try
         {
-            using var timeout = new CancellationTokenSource(_state.Settings.ServerLimits.ForwardConnectTimeout, _state.Time);
+            using var timeout = new CancellationTokenSource(ForwardConnectWait, _state.Time);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ForwardStop.Token, timeout.Token);
             (socket, failure) = data is DirectTcpipOpenData direct
                 ? await ConnectTcpAsync(direct, policy, linked.Token).ConfigureAwait(false)
@@ -428,7 +430,7 @@ internal sealed partial class ServerConnection
                 CancellationToken.None).ConfigureAwait(false);
 
             // A client that never answers holds one of its own channels and no socket.
-            await streams!.Channel.Opened.WaitAsync(_state.Settings.ServerLimits.ForwardConnectTimeout, _state.Time, stop)
+            await streams!.Channel.Opened.WaitAsync(ForwardConnectWait, _state.Time, stop)
                 .ConfigureAwait(false);
         }
         catch (Exception e) when (e is SshException or ObjectDisposedException or InvalidOperationException or TimeoutException or OperationCanceledException)

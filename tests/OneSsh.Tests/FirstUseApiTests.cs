@@ -269,6 +269,25 @@ public sealed class FirstUseApiTests : IDisposable
         SshClientSettings.For($"alice@127.0.0.1:{port}", verifier, SshCredential.Password("x"));
 
     [Fact]
+    public async Task ADrainTimeoutLongerThanATimerTakesIsNoError()
+    {
+        using ISigningKey key = PrivateKey.FromECDsa(ECDsa.Create(ECCurve.NamedCurves.nistP256), ownsKey: true);
+        var settings = new SshServerSettings
+        {
+            HostKeys = [new SshHostKey(key)],
+            Authenticator = SshAuthenticators.AuthorizedKeys((_, _) => ValueTask.FromResult<string?>(null)),
+        };
+        using var stop = new CancellationTokenSource();
+        var listening = new TaskCompletionSource<IPEndPoint>();
+        Task serving = SshServer.RunAsync(new IPEndPoint(IPAddress.Loopback, 0), settings, TimeSpan.MaxValue, listening.SetResult, stop.Token);
+        await listening.Task.WaitAsync(Patience);
+
+        await stop.CancelAsync();
+
+        await serving.WaitAsync(Patience);
+    }
+
+    [Fact]
     public async Task WhatWasNegotiatedShowsOnBothSidesAndFollowsRekeys()
     {
         using SshHostKey host = SshHostKey.LoadOrCreate(At("host"));

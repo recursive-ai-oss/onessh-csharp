@@ -77,7 +77,7 @@ internal sealed class AgentForwarding(SshClientSettings settings)
             Stream? agent = null;
             try
             {
-                using var deadline = new CancellationTokenSource(settings.ConnectTimeout, settings.TimeProvider);
+                using var deadline = new CancellationTokenSource(settings.ConnectWait, settings.TimeProvider);
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(closing, deadline.Token);
                 agent = await ConnectAsync(path, linked.Token).ConfigureAwait(false);
                 await AgentBinding.SendAsync(agent, binding, linked.Token).ConfigureAwait(false);
@@ -159,7 +159,7 @@ internal sealed class AgentForwarding(SshClientSettings settings)
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(closing);
         using var silent = new CancellationTokenSource(Timeout.InfiniteTimeSpan, settings.TimeProvider);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(stop.Token, silent.Token);
-        TimeSpan patience = settings.Limits.AuthenticationTimeout;
+        TimeSpan patience = Protocol.TimeLimit.ForTimer(settings.Limits.AuthenticationTimeout);
         bool ended = false;
 
         async Task RequestsAsync()

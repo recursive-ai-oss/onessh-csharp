@@ -62,7 +62,7 @@ public static class SshServer
             return;
         }
 
-        using var deadline = new CancellationTokenSource(drainTimeout);
+        using var deadline = new CancellationTokenSource(Protocol.TimeLimit.ForTimer(drainTimeout));
         await listener.DrainAsync(deadline.Token).ConfigureAwait(false);
     }
 

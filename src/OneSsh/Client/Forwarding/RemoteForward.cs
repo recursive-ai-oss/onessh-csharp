@@ -123,7 +123,7 @@ internal sealed class RemoteForward : Forward
         }
 
         GlobalRequest cancel = IsUnix ? new CancelStreamLocalForwardRequest(Listen) : new CancelTcpipForwardRequest(Listen, Port);
-        using var deadline = new CancellationTokenSource(_settings.ConnectTimeout, _settings.TimeProvider);
+        using var deadline = new CancellationTokenSource(_settings.ConnectWait, _settings.TimeProvider);
         try
         {
             Task<GlobalReply> sent = await _table.SendAsync(_driver, cancel, null, deadline.Token).ConfigureAwait(false);
@@ -148,7 +148,7 @@ internal sealed class RemoteForward : Forward
         byte[] buffer = new byte[SocksHandshake.MaxMessageLength];
         ValueTask Reply(byte[] data, CancellationToken token) => tunnel.WriteAsync(data, token);
         (SocksResult Request, int Early)? read;
-        using (var deadline = new CancellationTokenSource(_settings.ConnectTimeout, _settings.TimeProvider))
+        using (var deadline = new CancellationTokenSource(_settings.ConnectWait, _settings.TimeProvider))
         using (var linked = CancellationTokenSource.CreateLinkedTokenSource(stop, deadline.Token))
         {
             read = await SocksProxy.ReadRequestAsync(socks, buffer, tunnel.ReadAsync, Reply, linked.Token).ConfigureAwait(false);
@@ -180,7 +180,7 @@ internal sealed class RemoteForward : Forward
                 }
             }
 
-            using (var deadline = new CancellationTokenSource(_settings.ConnectTimeout, _settings.TimeProvider))
+            using (var deadline = new CancellationTokenSource(_settings.ConnectWait, _settings.TimeProvider))
             using (var linked = CancellationTokenSource.CreateLinkedTokenSource(stop, deadline.Token))
             {
                 await Reply(socks.Answer(failure), linked.Token).ConfigureAwait(false);
@@ -246,7 +246,7 @@ internal sealed class RemoteForward : Forward
     {
         try
         {
-            using var deadline = new CancellationTokenSource(_settings.ConnectTimeout, _settings.TimeProvider);
+            using var deadline = new CancellationTokenSource(_settings.ConnectWait, _settings.TimeProvider);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(stop, deadline.Token);
             await socket.ConnectAsync(destination, linked.Token).ConfigureAwait(false);
             return true;

@@ -200,6 +200,43 @@ public class RotationAndAgentOpenSshTests
         }
     }
 
+    [Fact]
+    public async Task AnAuthenticationTimeoutLongerThanATimerTakesStillLendsTheAgent()
+    {
+        string directory = Directory.CreateTempSubdirectory("onessh-long-").FullName;
+        try
+        {
+            await using SshdFixture server = await SshdFixture.StartAsync($"AgentSocketPath shared:{directory}");
+            string path = Path.Combine(directory, "a");
+            using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            listener.Bind(new UnixDomainSocketEndPoint(path));
+            listener.Listen();
+
+            // Answers the binding with success and the request with an empty list of keys.
+            Task agent = Task.Run(async () =>
+            {
+                using Socket peer = await listener.AcceptAsync();
+                byte[] buffer = new byte[4096];
+                await peer.ReceiveAsync(buffer);
+                await peer.SendAsync(new byte[] { 0, 0, 0, 1, 6 });
+                await peer.ReceiveAsync(buffer);
+                await peer.SendAsync(new byte[] { 0, 0, 0, 5, 12, 0, 0, 0, 0 });
+                while (await peer.ReceiveAsync(buffer) > 0)
+                {
+                }
+            });
+            await using SshConnection connection = await server.ConnectAsync(
+                change: s => s with { Limits = s.Limits with { AuthenticationTimeout = TimeSpan.MaxValue }, ForwardAgentSocket = path });
+            SshResult result = await connection.RunAsync($"{Path.Combine(Bin, "ssh-add")} -l").WaitAsync(Patience);
+            Assert.Contains("no identities", result.StandardOutput, StringComparison.Ordinal);
+            await agent.WaitAsync(Patience);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static async Task<SshdFixture> RotatedAsync(string hostKey)
     {
         if (Environment.GetEnvironmentVariable("ONESSH_OPENSSH") is null)

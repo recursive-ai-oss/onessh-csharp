@@ -4,6 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- A time limit longer than a .NET timer takes, about 49 days, is no longer an error: `ConnectTimeout`,
+  `ForwardConnectTimeout`, `AuthenticationTimeout` with agent forwarding, the drain time of `SshServer.RunAsync` and, on
+  Windows, `HangupGracePeriod`. A longer one counts as 24 days.
+
 ## [1.0.0] - 2026-12-24
 
 The first release: an SSH client and server for .NET 10, on Linux, macOS and Windows.
