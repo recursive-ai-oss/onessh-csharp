@@ -291,6 +291,18 @@ public sealed class SshConfigTests : IDisposable
         await Assert.ThrowsAsync<SshConfigurationException>(async () => await SshConfig.RunShellCommandAsync(new("kill -9 $$", "f", 1), token));
     }
 
+    // The last hop (%j) is asked for while other values are expanded, before ProxyJump's own turn.
+    [Theory]
+    [InlineData("User u\nProxyJump %k")]
+    [InlineData("ProxyJump %k\nUser u")]
+    [InlineData("ProxyJump %k\nMatch exec \"true\"\n  Port 1")]
+    [InlineData("ProxyJump %k\nInclude none-here")]
+    public async Task AnUnknownTokenInProxyJumpNamesItsLine(string config)
+    {
+        SshConfigurationException error = await FailsAsync(config);
+        Assert.Equal("proxyjump", error.Keyword, ignoreCase: true);
+    }
+
     [Fact]
     public async Task ResultNamesWhereEachValueCameFrom()
     {

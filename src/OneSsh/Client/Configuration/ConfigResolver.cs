@@ -506,8 +506,9 @@ internal sealed class ConfigResolver
             return [];
         }
 
-        string value = Tokens(host, user, string.Empty).Expand(setting.Written[0], ConfigTokens.Proxy, environment: false, tilde: false, ConfigUse.Command);
-        return ConfigValues.Jumps(value);
+        // Guarded here because the last hop (%j) is also asked for while other values are expanded.
+        return Guard(setting, () => ConfigValues.Jumps(
+            Tokens(host, user, string.Empty).Expand(setting.Written[0], ConfigTokens.Proxy, environment: false, tilde: false, ConfigUse.Command)));
     }
 
     // %j is the host of the last hop (observed).
@@ -678,12 +679,7 @@ internal sealed class ConfigResolver
             user = new(expanded, us.Origin);
         }
 
-        ImmutableArray<SshConfigJump> jumps = [];
-        if (Find("proxyjump") is { } js)
-        {
-            jumps = Guard(js, () => Jumps(host.Value, user.Value));
-        }
-
+        ImmutableArray<SshConfigJump> jumps = Jumps(host.Value, user.Value);
         ConfigTokens tokens = Tokens(host.Value, user.Value, jumps is [.., var last] ? last.Host : string.Empty);
         for (int i = 0; i < _settings.Count; i++)
         {

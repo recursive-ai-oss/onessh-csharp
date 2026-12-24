@@ -40,6 +40,7 @@ internal static class SshConfigTarget
     public static void WriteSeeds(string directory)
     {
         Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "jump-token"), "User u\nProxyJump %k\n");
         File.WriteAllText(
             Path.Combine(directory, "blocks"),
             "Host h* !x\n  User \"a b\" # c\nMatch final host *.example user u exec \"x %h\"\n  Port=22\nInclude i\n");
