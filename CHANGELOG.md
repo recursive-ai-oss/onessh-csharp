@@ -134,6 +134,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Data queued during a key exchange could grow past the output bound when sent, many times over with a peer that accepts only
+  tiny channel packets, and the connection was then dropped.
 - The reason given in a disconnect message is no longer lost to a TCP reset when its sender still had bytes to read: before it
   closes, the client and `SshServerListener` end their sending side and read for at most a second until the peer closes.
 - Client: an unknown token in `ssh_config`'s `ProxyJump` could throw `FormatException` instead of `SshConfigurationException`.

@@ -664,6 +664,7 @@ internal sealed partial class TransportLayer
             WritePacket(queued.Slice(4, length));
             CryptographicOperations.ZeroMemory(_held.Unread.Span.Slice(4, length));
             _held.Consume(4 + length);
+            _heldPackets--;
         }
     }
 

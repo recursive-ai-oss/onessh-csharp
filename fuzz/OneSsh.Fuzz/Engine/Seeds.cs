@@ -144,6 +144,12 @@ internal static class Seeds
             5, 2, 0, 0, 8, 153, 15, 0, 1, 1, 0, 0, 0, 0,
         ]);
 
+        // Many tiny messages held back by a key exchange, each a whole packet once it is sent.
+        yield return ("held-output",
+        [
+            64, 12, 14, 0, 0, 14, 8, 0, 9, 0, 39, 2, 4, 0, 1, 92, 78, 78, 78, 78, 78,
+        ]);
+
         // Success that reaches the client before the server has read the request it answers.
         yield return ("success-before-read",
         [

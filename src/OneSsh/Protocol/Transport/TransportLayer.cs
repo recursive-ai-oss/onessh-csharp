@@ -87,8 +87,15 @@ internal sealed partial class TransportLayer : ProtocolLayer
 
     public ReadOnlyMemory<byte> Output => _output.Written;
 
-    /// <summary>Bytes queued for the peer, including those waiting for a key exchange to finish.</summary>
-    public int PendingOutputBytes => _output.Length + _held.Length;
+    // The most that writing a held message as a packet adds to it: packet and padding length (5), padding (19), tag (64) and
+    // what compression may add (12). The keys it will be written with are not yet known.
+    private const int HeldPacketOverhead = 100;
+
+    private int _heldPackets;
+
+    /// <summary>Bytes queued for the peer. Messages waiting for a key exchange to finish count with what they may take on the
+    /// wire, which for small ones is many times their own size.</summary>
+    public int PendingOutputBytes => _output.Length + _held.Length + (_heldPackets * HeldPacketOverhead);
 
     public ReadOnlyMemory<byte> SessionId { get; private set; }
 
@@ -171,13 +178,19 @@ internal sealed partial class TransportLayer : ProtocolLayer
         byte number = payload[0];
         if (_sendBlocked && (number is 5 or 6 || number >= 50))
         {
-            BinaryPrimitives.WriteInt32BigEndian(_held.Append(4), payload.Length);
-            _held.Append(payload);
+            Hold(payload);
             return;
         }
 
         WritePacket(payload);
         CheckRekey();
+    }
+
+    private void Hold(ReadOnlySpan<byte> payload)
+    {
+        BinaryPrimitives.WriteInt32BigEndian(_held.Append(4), payload.Length);
+        _held.Append(payload);
+        _heldPackets++;
     }
 
     public void SendDisconnect(SshDisconnectReason reason, string description)
@@ -215,8 +228,7 @@ internal sealed partial class TransportLayer : ProtocolLayer
         // A ping waits for a key exchange to finish, like a connection message.
         if (_sendBlocked)
         {
-            BinaryPrimitives.WriteInt32BigEndian(_held.Append(4), writer.Written.Length);
-            _held.Append(writer.Written);
+            Hold(writer.Written);
         }
         else
         {
