@@ -45,14 +45,14 @@ public class KeyFileCostTests
         """;
 
     [Theory]
-    [InlineData(ScryptTooDear)]
-    [InlineData(BcryptTooDear)]
-    public void AFileAskingForTooMuchWorkIsRefusedWithTheReason(string file)
+    [InlineData(ScryptTooDear, "the program that wrote it")]
+    [InlineData(BcryptTooDear, "ssh-keygen -p -a 100")]
+    public void AFileAskingForTooMuchWorkIsRefusedWithTheReason(string file, string remedy)
     {
         // Had the work been done, the answer would have been a wrong passphrase.
         var error = Assert.Throws<NotSupportedException>(() => Open(file));
         Assert.Contains("more work than is allowed", error.Message, StringComparison.Ordinal);
-        Assert.Contains("ssh-keygen -p", error.Message, StringComparison.Ordinal);
+        Assert.Contains(remedy, error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

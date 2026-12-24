@@ -44,8 +44,9 @@ identification string.
   | `diffie-hellman-group18-sha512`, 1M | goes on | cut after some 16 exchanges |
   | `diffie-hellman-group18-sha512`, 512K | cut after some 16 exchanges | cut after some 16 exchanges |
 
-- A peer that only asks for new keys, with or without padding in between, gets a few seconds of processor time at most for each
-  megabyte it sends. While we are sending data the bound is by that data instead: one exchange for each 8 KiB of it (8 MiB for
+- On one connection, a peer that only asks for new keys, with or without padding in between, gets a few seconds of processor
+  time at most for each megabyte it sends. The budget belongs to the connection: a peer that connects again has a new one, so
+  this does not bound what many connections cost together. While we are sending data the bound is by that data instead: one exchange for each 8 KiB of it (8 MiB for
   finite-field groups), as a peer with a small `RekeyLimit` would get. With curve25519 that is up to about 0.6 s of processor
   time for each MiB sent.
 - A rekey that does not finish within `KeyExchangeTimeout` closes the connection.

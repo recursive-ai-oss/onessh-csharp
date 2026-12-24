@@ -177,7 +177,9 @@ PuTTY and ssh.com files are not read; a form that cannot be read names the conve
 Opening an encrypted key costs what its file asks for, up to about half a minute of one core, and about 1 GiB of memory for
 scrypt. It runs on the calling thread and nothing cancels it, so an application that is given key files by others should not open
 them with a passphrase on a request thread. A file asking for more than 4096 bcrypt rounds, 5,000,000 PBKDF2 iterations or a
-scrypt N×r×p of 2^23 is refused; `ssh-keygen -p -a 100 -f <file>` encrypts it again with a lower setting.
+scrypt N×r×p of 2^23 is refused. For an OpenSSH file with too many rounds, `ssh-keygen -p -a 100 -f <file>` encrypts it
+again with fewer. A PKCS #8 file is best encrypted again, at a lower setting, by the program that wrote it: `ssh-keygen` cannot
+read one whose scrypt setting needs more than about 32 MiB, and says that the passphrase is wrong.
 
 An ECDSA key written by the `ssh-keygen` of macOS with `-m PEM` or `-m PKCS8` is not read: it carries the curve's parameters
 instead of the curve's name. When such a file has a passphrase, the error may say that the passphrase is wrong. Rewrite the

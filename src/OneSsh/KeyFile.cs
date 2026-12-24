@@ -141,10 +141,11 @@ internal sealed class KeyFile : IDisposable
         }
         catch (PkcsPasswordException e) when (e.Status == PkcsStatus.LimitExceeded)
         {
-            throw new NotSupportedException(
-                "This key file is refused because opening it would take more work than is allowed: more than 4096 bcrypt rounds, "
-                + "5,000,000 PBKDF2 iterations or a scrypt N*r*p of 2^23. Encrypt the key again with a lower setting, for example "
-                + "with: ssh-keygen -p -a 100 -f <file>", e);
+            const string Refused = "This key file is refused because opening it would take more work than is allowed: ";
+            throw new NotSupportedException(_openSsh is not null
+                ? Refused + "more than 4096 bcrypt rounds. Encrypt the key again with fewer: ssh-keygen -p -a 100 -f <file>"
+                : Refused + "more than 5,000,000 PBKDF2 iterations, or a scrypt N*r*p over 2^23. Encrypt the key again at a lower "
+                    + "setting with the program that wrote it.", e);
         }
         catch (PkcsPasswordException e) when (e.Status == PkcsStatus.UnsupportedAlgorithm)
         {
