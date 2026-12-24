@@ -153,8 +153,9 @@ The upload and download calls only copy: like `scp`, they pass over the forwardi
 `GSSAPIAuthentication yes` adds a [Kerberos login](authentication.md#kerberos), and `GSSAPIDelegateCredentials yes` forwards
 the ticket with it.
 
-Keywords that switch on an authentication method these calls do not attempt (`HostbasedAuthentication`, `PasswordAuthentication`, `KbdInteractiveAuthentication`) change nothing: they permit a method, and
-distributions set some of them for every host.
+Three keywords switch a login method on or off. `HostbasedAuthentication yes` adds a [host-based login](#host-based-login).
+`PasswordAuthentication` and `KbdInteractiveAuthentication` are on unless the file says `no`, but these calls attempt the two
+methods only when there is a program to ask: see [SSH_ASKPASS](#ssh_askpass).
 
 Algorithms a file names that this library does not have are left out of the offer.
 

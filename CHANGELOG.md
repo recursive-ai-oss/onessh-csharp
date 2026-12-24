@@ -9,6 +9,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A time limit longer than a .NET timer takes, about 49 days, is no longer an error: `ConnectTimeout`,
   `ForwardConnectTimeout`, `AuthenticationTimeout` with agent forwarding, the drain time of `SshServer.RunAsync` and, on
   Windows, `HangupGracePeriod`. A longer one counts as 24 days.
+- Documentation: the one-line calls do attempt host-based, password and keyboard-interactive logins, and no published package
+  adds SFTP. The packages no longer carry the tag `sftp`.
 
 ## [1.0.0] - 2026-12-24
 

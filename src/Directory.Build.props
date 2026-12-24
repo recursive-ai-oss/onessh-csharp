@@ -12,7 +12,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageReadmeFile>PACKAGE.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
-    <PackageTags>ssh;sftp;scp;ssh-client;ssh-server;terminal;port-forwarding;post-quantum;nativeaot;sshnet;alternative</PackageTags>
+    <PackageTags>ssh;scp;ssh-client;ssh-server;terminal;port-forwarding;post-quantum;nativeaot;sshnet;alternative</PackageTags>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <IncludeSymbols>true</IncludeSymbols>

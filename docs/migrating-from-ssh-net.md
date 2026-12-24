@@ -4,8 +4,8 @@ This page puts the common jobs of [SSH.NET](https://sshnet.github.io/SSH.NET/) b
 compatibility layer: the types and the behaviour differ. SSH.NET is described from its published documentation. OneSsh is an
 independent project and is not affiliated with SSH.NET.
 
-**SFTP is not part of OneSsh.** A separate Recursive AI package provides it on top of OneSsh. If your program uses `SftpClient`,
-keep it until you have moved to that package. [What has no equivalent](#what-has-no-equivalent) lists the rest.
+**SFTP is not part of OneSsh,** and there is no published package that adds it. If your program uses `SftpClient`, keep SSH.NET
+for that part. To copy files over SCP, see [Copying files](scp.md). [What has no equivalent](#what-has-no-equivalent) lists the rest.
 
 The OneSsh examples on this page are compiled with the library (`samples/MigrationSnippets`). They use these namespaces:
 
@@ -448,7 +448,8 @@ catch (SshException e)
 
 ## What has no equivalent
 
-- **SFTP** (`SftpClient`): in a separate Recursive AI package.
+- **SFTP** (`SftpClient`): no published package adds it. `OpenSubsystemAsync("sftp")` gives the raw channel; the SFTP protocol is
+  yours.
 - **NETCONF** (`NetConfClient`): `OpenSubsystemAsync("netconf")` gives the raw channel; the NETCONF protocol is yours.
 - **ssh.com and PuTTY key files**: convert them (above).
 - **Synchronous methods** and `BeginExecute`/`EndExecute`.

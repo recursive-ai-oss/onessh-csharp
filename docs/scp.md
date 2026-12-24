@@ -1,7 +1,7 @@
 # Copying files with SCP
 
 `SshConnection.UploadAsync` and `DownloadAsync`, and the one-line `Ssh.UploadAsync` and `Ssh.DownloadAsync`, speak the classic scp
-protocol, as `scp -O` does. The server needs an `scp` program. For SFTP use a subsystem library.
+protocol, as `scp -O` does. The server needs an `scp` program. There is no SFTP in OneSsh.
 
 ## The protocol
 
