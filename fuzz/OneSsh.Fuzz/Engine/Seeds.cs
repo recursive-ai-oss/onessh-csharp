@@ -52,6 +52,12 @@ internal static class Seeds
             0, 1, 1, 8, 0, 0, 7, 8, 0, 0, 0, 0, 5, 8, 0, 1, 2, 0, 2, 8, 0, 0, 3, 8, 0, 0, 1, 0, 0, 9, 0, 2, 0, 0, 0, 0,
         ]);
 
+        // More than the input bound handed over in one call, behind a disconnect that leaves it unread.
+        yield return ("push-past-close",
+        [
+            0, 0, 1, 6 | Hold, 13, 1, 0, 0, 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 19 | Hold, 254, 19 | Hold, 254, 18,
+        ]);
+
         // Before login: a bad signature, a query, host-based, prompts and a change of user.
         yield return ("before-login",
         [
@@ -124,6 +130,28 @@ internal static class Seeds
         yield return ("early-success", [0, 1, 0, 8, 0, 0]);
         yield return ("early-open", [0, 1, 0, 9, 0, 2, 4, 0, 0]);
         yield return ("rekey", [64, 0, 0, 15, 1, 15, 0, 14, 0, 0, 12, 0, 5, 14, 1 | (7 << 3), 0, 16, 4]);
+
+        // A new key exchange asked for while the other end has not yet seen the first one end.
+        yield return ("rekey-before-new-keys",
+        [
+            2, 0, 0, 0, 99, 113, 0, 0, 0, 0, 4, 4, 14, 1, 0, 1, 135, 5, 255, 255, 255, 255, 255, 255, 255, 15, 2, 0, 0, 135,
+            5, 2, 0, 0, 8, 153, 15, 0, 1, 1, 0, 0, 0, 0,
+        ]);
+
+        // What waited behind a pause handed over in one call that closes the connection, leaving more than the input bound.
+        yield return ("backlog-after-pause",
+        [
+            255, 255, 255, 255, 1, 0, 0, 12, 0, 61, 242, 249, 254, 255, 243, 255, 254, 181, 0, 61, 255, 255, 255, 1, 0, 0,
+            12, 14, 6, 1, 0, 12, 0, 1, 76, 0, 2, 2,
+        ]);
+
+        // Input pushed while the host key waits for an answer, then more: the harness no longer knows which packets are
+        // encrypted, and must not judge them as part of the first key exchange.
+        yield return ("push-while-paused",
+        [
+            3, 36, 1, 39, 0, 133, 255, 255, 0, 0, 0, 0, 0, 0, 1, 50, 50, 50, 50, 50, 50, 9, 50, 50, 50, 50, 0, 0, 0, 0, 50,
+            46, 50, 50, 50, 50, 255, 255, 255, 135, 9, 94, 0, 0, 41, 255, 3, 255, 255, 255, 4,
+        ]);
 
         foreach (byte shape in new byte[] { Manual, Manual | NonStrict })
         {

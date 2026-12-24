@@ -21,6 +21,19 @@
 
 `dotnet run --project fuzz/OneSsh.Fuzz -- replay messages <file>...` reruns saved inputs. Run one fuzz process at a time.
 
+## Long campaigns
+
+Run a campaign as a series of chunks of at most 30 minutes, which leaves room for the build inside that time:
+
+    fuzz/run.sh engine-server 1500
+
+A chunk resumes where the last one stopped when it gets the same `ONESSH_FUZZ_WORK`: the corpus is kept under `corpus/<target>`
+and grows, and the build under `bin` is redone from the current sources. Keep that directory on storage that outlives the
+machine session, or copy `corpus/<target>` out after each chunk and back before the next. After each chunk, look in
+`findings/<target>`, which is never emptied, and copy the log: `stat::number_of_executed_units` adds up across chunks and the
+last `ft:` figure is the coverage reached. A crash ends the chunk; fix it, or the harness, before the next one. The peak memory
+libFuzzer prints is that of its own host process, not of the .NET process under test.
+
 ## The engine targets
 
 The other end of the wire is a real transport layer with nothing above it, so keys, sequence numbers and packet protection are
@@ -37,7 +50,7 @@ are done for the script or left to it. Checked on every step:
 - on a server, nothing beyond the `SshSessionPolicy`; on a client, nothing the server opens unasked, and nothing secret before
   the host key is accepted;
 - memory, with the small limits the targets set (B = `MaxBufferedBytes` 64 KiB, P = the 35000-byte packet limit, C = 4 channels of
-  S = 4 KiB packets): output held at most 2B + 2P + 4 KiB, input held at most B + 2P, channel data charged (windows and unread
+  S = 4 KiB packets): output held at most 2B + 2P + 4 KiB, input held at most B + 2P plus what one `Receive` call handed over, channel data charged (windows and unread
   bytes) at most B + C x S, channels at most C;
 - nothing is thrown, apart from the documented exceptions of the commands the application gives.
 

@@ -76,6 +76,9 @@ internal sealed class Peer : ITransportHost, IDisposable
 
     public bool IsClosed { get; private set; }
 
+    /// <summary>True once the first key exchange has ended here too, which is when another may be asked for.</summary>
+    public bool IsEstablished { get; set; }
+
     public bool IsInputPaused { get; private set; }
 
     public bool IsEventQueueFull => false;
@@ -197,6 +200,7 @@ internal sealed class Link : IDisposable
     private readonly bool _strict;
     private bool _modelValid = true;
     private bool _kexInitSeen;
+    private long _handed;
 
     public Link(SshRole role, bool strict, int keyExchange, int compression, bool smallRekey, int protection)
     {
@@ -294,7 +298,8 @@ internal sealed class Link : IDisposable
         // During the first key exchange nothing but key exchange messages is accepted. Without strict key exchange a peer
         // may still send the transport's own messages (RFC 4253 §7.1).
         bool mustClose = false;
-        if (clear && packet.Length > 5 && BinaryPrimitives.ReadUInt32BigEndian(packet) == packet.Length - 4)
+        // After Push the wire no longer knows where NEWKEYS was, and takes encrypted packets for clear ones.
+        if (_modelValid && clear && packet.Length > 5 && BinaryPrimitives.ReadUInt32BigEndian(packet) == packet.Length - 4)
         {
             int number = packet[5];
             mustClose = _strict && _kexInitSeen ? number is not (20 or 21 or (>= 30 and <= 49)) : number is 5 or 6 or 7 or (>= 50 and <= 127);
@@ -304,10 +309,10 @@ internal sealed class Link : IDisposable
             _kexInitSeen |= number == 20;
         }
 
-        Engine.Receive(packet, Now);
+        Receive(packet);
         if (more && !Closed && _toEngine.TryTake(Transport, out byte[]? rest, out _, out _))
         {
-            Engine.Receive(rest, Now);
+            Receive(rest);
         }
 
         bool newKeys = ReadEvents(handle);
@@ -342,6 +347,7 @@ internal sealed class Link : IDisposable
             {
                 case KeyExchangeCompleted:
                     newKeys = true;
+                    Peer.IsEstablished = true;
                     break;
                 case SignatureRequired signature when !Peer.IsClosed:
                     Peer.Transport.ProvideSignature(FuzzKeys.Sign(FuzzKeys.Host, signature.Algorithm, signature.Data));
@@ -366,7 +372,7 @@ internal sealed class Link : IDisposable
         if (all.Length > 0 && !Closed)
         {
             _modelValid = false;
-            Engine.Receive(all, Now);
+            Receive(all);
             ReadEvents(handle);
         }
     }
@@ -382,12 +388,26 @@ internal sealed class Link : IDisposable
         Require(_toPeer.Packets < 0 || Transport.SendSequence == _toPeer.Packets, "the send sequence number is not what strict key exchange says");
     }
 
+    private static long MaxHeldInput => Limits.MaxBufferedBytes + (2L * MaxPacket);
+
+    // One call may hand over any amount (after Push the wire can no longer cut packets), and what a pause or a close leaves
+    // of it stays. Calls made while already over the bound add nothing to it.
+    private void Receive(byte[] bytes)
+    {
+        if (InputOf(Transport).Length <= MaxHeldInput)
+        {
+            _handed = bytes.Length;
+        }
+
+        Engine.Receive(bytes, Now);
+    }
+
     /// <summary>What one connection may hold, whatever the peer does.</summary>
     public void CheckMemory()
     {
         long output = (2L * Limits.MaxBufferedBytes) + (2L * MaxPacket) + 4096;
         Require(Transport.PendingOutputBytes <= output, "the output held is over its bound");
-        Require(InputOf(Transport).Length <= Limits.MaxBufferedBytes + (2L * MaxPacket), "the input held is over its bound");
+        Require(InputOf(Transport).Length <= MaxHeldInput + _handed, "the input held is over its bound");
         Require(Connection.ChargedBytes <= Limits.MaxBufferedBytes + ((long)Limits.MaxChannels * Limits.ChannelMaxPacketSize),
             "the channel data charged is over its bound");
         Require(Connection.ChannelCount <= Limits.MaxChannels, "there are more channels than the limit");

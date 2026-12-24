@@ -371,7 +371,7 @@ internal static class EngineClientTarget
                         {
                             engine.RequestKeyExchange();
                         }
-                        else if (!peer.IsClosed && !peer.Transport.SessionId.IsEmpty)
+                        else if (!peer.IsClosed && peer.IsEstablished)
                         {
                             peer.Transport.RequestKeyExchange();
                         }
