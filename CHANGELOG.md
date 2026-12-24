@@ -9,7 +9,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A PuTTY (`.ppk`) or ssh.com private key file is now recognised: a `NotSupportedException` names the `puttygen` command that
   converts it, where the error used to say only that there is no private key block.
 - An encrypted PKCS #8 key opened without a passphrase reports `PasswordRequired`, as the other encrypted forms do, not
-  `WrongPasswordOrCorrupt`, and derives no key to say so. A file encrypted with an empty passphrase no longer opens.
+  `WrongPasswordOrCorrupt`. A file encrypted with an empty passphrase still opens without one.
 - A peer could keep a processor busy by asking for new keys over and over: with finite-field Diffie-Hellman each exchange cost
   about 0.2 s for some 500 bytes received. Exposed were clients connected to a hostile server they trusted (the server picks
   the method), and servers with finite-field groups turned on, to users who had logged in. Exchanges the peer starts with

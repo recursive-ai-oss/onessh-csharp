@@ -2,8 +2,8 @@ using RecursiveAI.OneCrypto.Pkcs;
 
 namespace RecursiveAI.OneSsh.Tests;
 
-/// <summary>What a key file that cannot be opened says about it. All keys here are test keys; the passphrase of the encrypted
-/// one is "test-passphrase".</summary>
+/// <summary>What a key file that cannot be opened says about it. All keys here are test keys; the passphrase of an encrypted
+/// one is "test-passphrase" unless it says otherwise.</summary>
 public class KeyFileFormTests
 {
     // "puttygen -t ed25519" (PuTTY 0.83).
@@ -56,6 +56,16 @@ public class KeyFileFormTests
         -----END ENCRYPTED PRIVATE KEY-----
         """;
 
+    // As above with "-passout pass:", an empty passphrase.
+    private const string EmptyPassphrasePkcs8 = """
+        -----BEGIN ENCRYPTED PRIVATE KEY-----
+        MIGjMF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAkBBA0TVv+ZcBuZtO9ehFA
+        /HRFAgIH0DAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQSB0PMWggaVkZgApN
+        HQ+I3QRA0MTlqoXNTz8tZnFT8lBBscHRenkY5Tof+QR7jZUBEUy8SjSgwGpMtwk2
+        zluNwxJ22i6GLKirvhVmZWr268IT2w==
+        -----END ENCRYPTED PRIVATE KEY-----
+        """;
+
     [Theory]
     [InlineData(Putty, "PuTTY")]
     [InlineData(SshCom, "ssh.com")]
@@ -73,6 +83,19 @@ public class KeyFileFormTests
         Assert.Equal(PkcsStatus.PasswordRequired, error.Status);
 
         using var key = (IDisposable)Open(EncryptedPkcs8, "test-passphrase");
+    }
+
+    [Fact]
+    public void AWrongPassphraseForAPkcs8KeyIsReportedAsWrong()
+    {
+        var error = Assert.Throws<PkcsPasswordException>(() => Open(EncryptedPkcs8, "not-the-passphrase"));
+        Assert.Equal(PkcsStatus.WrongPasswordOrCorrupt, error.Status);
+    }
+
+    [Fact]
+    public void APkcs8KeyEncryptedWithAnEmptyPassphraseOpensWithoutOne()
+    {
+        using var key = (IDisposable)Open(EmptyPassphrasePkcs8, "");
     }
 
     private static object Open(string file, string passphrase) =>

@@ -192,11 +192,19 @@ internal sealed class KeyFile : IDisposable
         };
     }
 
-    // Without a passphrase the answer is the same as for the other encrypted forms, and no key is derived.
+    // A file may be encrypted with an empty passphrase, so it is tried. When that does not open it, a passphrase is what is
+    // missing, as for the other encrypted forms.
     private PrivateKeyInfo Decrypt(ReadOnlySpan<char> passphrase)
     {
         EncryptedPrivateKeyInfo encrypted = EncryptedPrivateKeyInfo.Parse(_pem, Limits);
-        return passphrase.IsEmpty ? throw new PkcsPasswordException(PkcsStatus.PasswordRequired) : encrypted.Decrypt(passphrase);
+        try
+        {
+            return encrypted.Decrypt(passphrase);
+        }
+        catch (PkcsPasswordException e) when (passphrase.IsEmpty && e.Status == PkcsStatus.WrongPasswordOrCorrupt)
+        {
+            throw new PkcsPasswordException(PkcsStatus.PasswordRequired);
+        }
     }
 
     private static ReadOnlySpan<char> FirstLine(ReadOnlySpan<char> text)
