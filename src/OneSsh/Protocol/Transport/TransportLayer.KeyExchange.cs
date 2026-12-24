@@ -23,10 +23,12 @@ internal sealed partial class TransportLayer
     // A key exchange costs far more work than the bytes that ask for it. One the peer starts is free when enough traffic has
     // passed since the last; otherwise it is paid for from a budget that refills with time. Finite-field exchanges take some
     // 200 ms in managed code and the others a few milliseconds, hence two prices and two thresholds. With them, 1 MB from a
-    // hostile peer buys a few seconds of work at most, and a peer that rekeys by volume or by the minute never runs out.
+    // hostile peer that only asks for keys, padded or not, buys a few seconds of work at most. Data we send counts too, since a
+    // peer that rekeys by volume asks because of it; for a cheap exchange it counts enough that a RekeyLimit of 16K stays free.
     private const long FreeFiniteFieldTraffic = 512 << 10; // OpenSSH set to 1M asks again after some 770 KiB
     private const long FreeTraffic = 4 << 10;
-    private const int SentDataShare = 16;                    // what we send counts for less: the peer need not pay for it
+    private const int FiniteFieldSentShare = 16;             // what we send counts for less: the peer need not pay for it
+    private const int SentShare = 2;                         // half, so 8 KiB sent: under what a RekeyLimit of 16K lets through
     private const double FiniteFieldPrice = 32;
     private const double RekeyBudget = 16 * FiniteFieldPrice;
     private const double RekeyRefillPerSecond = FiniteFieldPrice / 10;
@@ -382,7 +384,7 @@ internal sealed partial class TransportLayer
     {
         _rekeyBudget = Math.Min(RekeyBudget, _rekeyBudget + (Math.Max(0, (Host.Now - _rekeyBudgetAt).TotalSeconds) * RekeyRefillPerSecond));
         _rekeyBudgetAt = Host.Now;
-        if (_receivedBytes + (_sentData / SentDataShare) >= (finiteField ? FreeFiniteFieldTraffic : FreeTraffic))
+        if (_receivedBytes + (_sentData / (finiteField ? FiniteFieldSentShare : SentShare)) >= (finiteField ? FreeFiniteFieldTraffic : FreeTraffic))
         {
             return;
         }

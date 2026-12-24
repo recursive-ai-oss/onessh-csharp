@@ -63,6 +63,32 @@ public class RekeyCostTests
         Assert.Null(sender.Error);
     }
 
+    // A peer whose RekeyLimit is 16K asks again after about that much from us, far more often than the budget refills.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CheapExchangesByASmallVolumeGoOnWhenWeAreTheSender(bool peerIsServer)
+    {
+        (TestPeer peer, TestPeer sender) = Connected(Curve, peerIsServer);
+
+        int granted = Rekey(peer, sender, times: 700, () => Send(sender, peer, ChannelData, 12 << 10));
+
+        Assert.Equal(700, granted);
+        Assert.Null(sender.Error);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CheapExchangesWithLittleSentBetweenThemAreCut(bool peerIsServer)
+    {
+        (TestPeer peer, TestPeer sender) = Connected(Curve, peerIsServer);
+
+        int granted = Rekey(peer, sender, times: 700, () => Send(sender, peer, ChannelData, 2 << 10));
+
+        Assert.Equal(512, granted);
+    }
+
     [Fact]
     public void TimedExchangesGoOn()
     {

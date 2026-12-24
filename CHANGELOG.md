@@ -9,8 +9,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A peer could keep a processor busy by asking for new keys over and over: with finite-field Diffie-Hellman each exchange cost
   about 0.2 s for some 500 bytes received. Exposed were clients connected to a hostile server they trusted (the server picks
   the method), and servers with finite-field groups turned on, to users who had logged in. Exchanges the peer starts with
-  little traffic in between are now limited, and the connection ends when the limit is passed. A peer set to a small
-  `RekeyLimit` over finite-field groups can meet the limit; see [transport](docs/transport.md).
+  little traffic in between are now limited, and the connection ends when the limit is passed. With OpenSSH 10.6 a busy
+  connection goes on at a `RekeyLimit` of 8K or more over curve25519 and hybrid exchanges. At 4K it is cut while we are the
+  sender. Over `diffie-hellman-group18-sha512`, 8M or more goes on; 1M goes on while the peer sends and is cut while we send;
+  512K is cut. See [transport](docs/transport.md).
 - A time limit longer than a .NET timer takes, about 49 days, is no longer an error: `ConnectTimeout`,
   `ForwardConnectTimeout`, `AuthenticationTimeout` with agent forwarding, the drain time of `SshServer.RunAsync` and, on
   Windows, `HangupGracePeriod`. A longer one counts as 24 days.

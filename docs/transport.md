@@ -29,13 +29,25 @@ identification string.
   under the new keys.
 - A server disconnects a peer that starts more than four rekeys before authenticating.
 - A key exchange costs much more work than the bytes that ask for it, so those the peer starts are limited, in both roles. One
-  is free when enough traffic has passed since the last: what was received, plus a sixteenth of the channel data sent, comes to
-  512 KiB for finite-field Diffie-Hellman (group exchange included) or 4 KiB for any other method. Otherwise it is paid for from
-  a budget of 16 finite-field or 512 other exchanges, which refills at one finite-field or 32 other exchanges every 10 seconds.
-  When the budget is spent the connection ends with reason `KEY_EXCHANGE_FAILED`.
-- For a peer's `RekeyLimit` this means: with elliptic-curve and hybrid exchanges, any value of 4 KiB or more is free. With
-  finite-field groups, 1M or more is free while the peer is sending to us; while we are sending to it, it takes about 8M.
-  Below that a busy connection is cut after some 16 exchanges.
+  is free when enough traffic has passed since the last. For finite-field Diffie-Hellman (group exchange included) that is
+  512 KiB, counting what was received and a sixteenth of the channel data sent. For any other method it is 4 KiB, counting what
+  was received and half of the channel data sent. An exchange that is not free is paid for from a budget of 16 finite-field or
+  512 other exchanges, which refills at one finite-field or 32 other exchanges every 10 seconds. When the budget is spent the
+  connection ends with reason `KEY_EXCHANGE_FAILED`.
+- What that means for a busy peer's `RekeyLimit`, as tried with OpenSSH 10.6 in both roles:
+
+  | the peer's `RekeyLimit` | while the peer sends to us | while we send to it |
+  |---|---|---|
+  | curve25519 or hybrid, 8K or more | goes on | goes on |
+  | curve25519 or hybrid, 4K | goes on | cut after some 500 exchanges |
+  | `diffie-hellman-group18-sha512`, 8M and 16M | goes on | goes on |
+  | `diffie-hellman-group18-sha512`, 1M | goes on | cut after some 16 exchanges |
+  | `diffie-hellman-group18-sha512`, 512K | cut after some 16 exchanges | cut after some 16 exchanges |
+
+- A peer that only asks for new keys, with or without padding in between, gets a few seconds of processor time at most for each
+  megabyte it sends. While we are sending data the bound is by that data instead: one exchange for each 8 KiB of it (8 MiB for
+  finite-field groups), as a peer with a small `RekeyLimit` would get. With curve25519 that is up to about 0.6 s of processor
+  time for each MiB sent.
 - A rekey that does not finish within `KeyExchangeTimeout` closes the connection.
 - Closing the connection zeroes the keys, the shared secret and the ephemeral private keys.
 - A client verifies the server's signature before asking about the host key, and sends nothing until the key is accepted. A
