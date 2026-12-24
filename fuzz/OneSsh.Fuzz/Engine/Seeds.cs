@@ -58,6 +58,12 @@ internal static class Seeds
             0, 0, 1, 6 | Hold, 13, 1, 0, 0, 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 19 | Hold, 254, 19 | Hold, 254, 18,
         ]);
 
+        // A channel closed before it was accepted no longer counts against the sessions allowed.
+        yield return ("close-before-accept",
+        [
+            1, 4, 1, 9, 0, 2, 0, 201, 0, 4, 0, 1, 14, 243, 0, 137, 15, 0, 14, 65, 0, 50, 137,
+        ]);
+
         // Before login: a bad signature, a query, host-based, prompts and a change of user.
         yield return ("before-login",
         [
@@ -136,6 +142,12 @@ internal static class Seeds
         [
             2, 0, 0, 0, 99, 113, 0, 0, 0, 0, 4, 4, 14, 1, 0, 1, 135, 5, 255, 255, 255, 255, 255, 255, 255, 15, 2, 0, 0, 135,
             5, 2, 0, 0, 8, 153, 15, 0, 1, 1, 0, 0, 0, 0,
+        ]);
+
+        // Success that reaches the client before the server has read the request it answers.
+        yield return ("success-before-read",
+        [
+            46, 1, 0, 8, 6, 0, 8, 0, 8, 1, 0, 8, 20, 0, 8, 0, 0, 0, 33,
         ]);
 
         // What waited behind a pause handed over in one call that closes the connection, leaving more than the input bound.

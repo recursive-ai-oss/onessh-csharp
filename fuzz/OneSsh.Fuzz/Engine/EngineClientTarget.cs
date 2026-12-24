@@ -174,7 +174,8 @@ internal static class EngineClientTarget
 
                     break;
                 case Authenticated:
-                    Link.Require(_succeeded && _attempted, "authenticated without an attempt the server accepted");
+                    // A server may answer before it has read the request, so the peer need not have seen it yet.
+                    Link.Require(_succeeded && (_attempted || _link.Unread), "authenticated without an attempt the server accepted");
                     break;
                 case ChannelOpenRequested open:
                     Link.Require(_succeeded, "the server opened a channel before authentication");

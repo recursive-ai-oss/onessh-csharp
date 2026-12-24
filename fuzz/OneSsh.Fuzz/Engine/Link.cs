@@ -241,6 +241,10 @@ internal sealed class Link : IDisposable
 
     private TransportLayer Transport => TransportOf(Engine);
 
+    /// <summary>True while the engine has written something the peer has not read: still in its output, held back for a key
+    /// exchange, or on the wire.</summary>
+    public bool Unread => Engine.Output.Length > 0 || !_toPeer.Empty || HeldOf(Transport).Length > 0;
+
     public static void Require(bool condition, string rule)
     {
         if (!condition)
@@ -460,6 +464,9 @@ internal sealed class Link : IDisposable
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_input")]
     private static extern ref ByteQueue InputOf(TransportLayer transport);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_held")]
+    private static extern ref ByteQueue HeldOf(TransportLayer transport);
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_receiveProtector")]
     private static extern ref PacketProtector ProtectorOf(TransportLayer transport);

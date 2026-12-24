@@ -809,6 +809,13 @@ internal static class EngineServerTarget
                         break;
                     case 3:
                         engine.CloseChannel(channel);
+
+                        // Closing a channel not yet accepted refuses it, with no further event.
+                        if (_opens.RemoveAll(o => o.Channel == channel) > 0)
+                        {
+                            _sessions.Remove(channel);
+                        }
+
                         break;
                     case 4:
                         engine.SendChannelRequest(channel, new ExitStatusRequest(0), (kind & 16) != 0);
