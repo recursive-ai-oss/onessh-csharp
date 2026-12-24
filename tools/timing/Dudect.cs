@@ -27,7 +27,9 @@ internal static class Dudect
     public const double Threshold = 4.5;
     private const int Crops = 100;
 
-    public static (double MaxAbsT, double Mean0, double Mean1) Measure(TimingTarget target, int measurements)
+    /// <returns>The largest absolute t of all the crops and, signed as class 1 minus class 0, the t of the crop it was found
+    /// at; the means and signed t of the uncropped times.</returns>
+    public static (double MaxAbsT, double CropT, double T, double Mean0, double Mean1) Measure(TimingTarget target, int measurements)
     {
         var times = new long[measurements];
         byte[] classes = RandomNumberGenerator.GetBytes(measurements);
@@ -55,16 +57,21 @@ internal static class Dudect
 
         var sorted = (long[])times.Clone();
         Array.Sort(sorted);
-        double max = Welch(times, classes, long.MaxValue, out double mean0, out double mean1);
+        double t = Welch(times, classes, long.MaxValue, out double mean0, out double mean1);
+        double cropT = t;
         for (int k = 0; k < Crops; k++)
         {
             double quantile = 1.0 - Math.Pow(0.5, 10.0 * (k + 1) / Crops);
             long limit = sorted[Math.Min(sorted.Length - 1, (int)(quantile * sorted.Length))];
-            max = Math.Max(max, Welch(times, classes, limit, out _, out _));
+            double cropped = Welch(times, classes, limit, out _, out _);
+            if (Math.Abs(cropped) > Math.Abs(cropT))
+            {
+                cropT = cropped;
+            }
         }
 
         double nanoseconds = 1e9 / Stopwatch.Frequency;
-        return (max, mean0 * nanoseconds, mean1 * nanoseconds);
+        return (Math.Abs(cropT), cropT, t, mean0 * nanoseconds, mean1 * nanoseconds);
     }
 
     private static double Welch(long[] times, byte[] classes, long limit, out double mean0, out double mean1)
@@ -92,6 +99,6 @@ internal static class Dudect
         }
 
         double error = Math.Sqrt((squares[0] / (count[0] - 1) / count[0]) + (squares[1] / (count[1] - 1) / count[1]));
-        return error == 0 ? 0 : Math.Abs(mean[0] - mean[1]) / error;
+        return error == 0 ? 0 : (mean[1] - mean[0]) / error;
     }
 }

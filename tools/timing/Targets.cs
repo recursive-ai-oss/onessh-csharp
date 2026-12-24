@@ -8,7 +8,8 @@ namespace RecursiveAI.OneSsh.Timing;
 /// <summary>
 /// Opening one received packet. Every call gets protectors of its own, built the same way for both classes: a sender seals the
 /// packet, one tag byte is then spoiled, and only the receiver's opening is timed. The classes differ in where the spoiled byte
-/// is, or in what the sealed bytes say.
+/// is, or in what the sealed bytes say. With fixed keys each class is one packet for the whole run, so a difference between the
+/// classes may belong to those two byte strings; a claim about a field needs fresh keys and bytes for every call.
 /// </summary>
 internal sealed class OpenTarget : TimingTarget, IDisposable
 {
@@ -19,6 +20,7 @@ internal sealed class OpenTarget : TimingTarget, IDisposable
     private readonly byte[] _macKey;
     private readonly byte[][] _plain = new byte[2][];
     private readonly bool _spoilByClass;
+    private readonly bool _fresh;
     private readonly byte[] _packet;
     private PacketProtector? _receiver;
     private int _length;
@@ -29,7 +31,9 @@ internal sealed class OpenTarget : TimingTarget, IDisposable
     /// <param name="lengths">packet_length of each class.</param>
     /// <param name="paddings">padding_length of each class.</param>
     /// <param name="spoilByClass">Class 0 spoils the first tag byte and class 1 the last; otherwise both spoil the last.</param>
-    public OpenTarget(string cipher, string? mac, string check, (int, int) lengths, (byte, byte) paddings, bool spoilByClass)
+    /// <param name="fresh">New keys, IV and packet contents for every call, in both classes alike.</param>
+    public OpenTarget(
+        string cipher, string? mac, string check, (int, int) lengths, (byte, byte) paddings, bool spoilByClass, bool fresh = false)
         : base(mac is null ? cipher : cipher + " " + mac, check)
     {
         _cipher = CipherSpec.Find(cipher) ?? throw new ArgumentException(cipher, nameof(cipher));
@@ -38,6 +42,7 @@ internal sealed class OpenTarget : TimingTarget, IDisposable
         _iv = RandomNumberGenerator.GetBytes(_cipher.IvLength);
         _macKey = RandomNumberGenerator.GetBytes(_mac?.KeyLength ?? 0);
         _spoilByClass = spoilByClass;
+        _fresh = fresh;
         int longest = 0;
         foreach ((int index, int length, byte padding) in new[] { (0, lengths.Item1, paddings.Item1), (1, lengths.Item2, paddings.Item2) })
         {
@@ -53,6 +58,13 @@ internal sealed class OpenTarget : TimingTarget, IDisposable
 
     public override void Prepare(int inputClass)
     {
+        if (_fresh)
+        {
+            RandomNumberGenerator.Fill(_key);
+            RandomNumberGenerator.Fill(_iv);
+            RandomNumberGenerator.Fill(_macKey);
+        }
+
         using PacketProtector sender = PacketProtectors.Create(_cipher, _mac, _key, _iv, _macKey, sending: true);
         _receiver?.Dispose();
         _receiver = PacketProtectors.Create(_cipher, _mac, _key, _iv, _macKey, sending: false);
@@ -60,6 +72,12 @@ internal sealed class OpenTarget : TimingTarget, IDisposable
         _length = plain.Length + sender.TagLength;
         Span<byte> packet = _packet.AsSpan(0, _length);
         plain.CopyTo(packet);
+        if (_fresh)
+        {
+            // Everything behind padding_length, padding included.
+            RandomNumberGenerator.Fill(packet[5..plain.Length]);
+        }
+
         sender.Seal(0, packet);
 
         // Arithmetic, not a branch, so both classes reach the timed call by the same path.
@@ -124,6 +142,22 @@ internal static class Targets
 {
     private const string Etm = "-etm@openssh.com";
 
+    /// <summary>The padding check of CBC with a MAC over the plaintext, beside two comparisons that tell it apart from a mere
+    /// difference between two fixed packets: two possible paddings, and the same input twice. Each case is run with keys of
+    /// its own <paramref name="keys"/> times, the cases taking turns.</summary>
+    public static IEnumerable<TimingTarget> Padding(int keys)
+    {
+        yield return new EarlyExitControl();
+        for (int key = 1; key <= keys; key++)
+        {
+            foreach (byte padding in new byte[] { 255, 5, 4 })
+            {
+                yield return new OpenTarget(
+                    "aes128-cbc", "hmac-sha2-256", $"padding 4 against {padding}, keys {key}", (252, 252), (4, padding), spoilByClass: false);
+            }
+        }
+    }
+
     public static IEnumerable<TimingTarget> All()
     {
         yield return new EarlyExitControl();
@@ -141,7 +175,7 @@ internal static class Targets
             yield return new OpenTarget(cipher, mac, "tag comparison", (length, length), (4, 4), spoilByClass: true);
 
             // A packet that fails its tag must take as long whether or not its padding_length is possible.
-            yield return new OpenTarget(cipher, mac, "padding not looked at before the tag", (length, length), (4, 255), spoilByClass: false);
+            yield return new OpenTarget(cipher, mac, "padding not looked at before the tag", (length, length), (4, 255), spoilByClass: false, fresh: true);
         }
 
         // Known and documented: with CBC and a MAC over the plaintext, how long a bad packet takes follows its decrypted length.
