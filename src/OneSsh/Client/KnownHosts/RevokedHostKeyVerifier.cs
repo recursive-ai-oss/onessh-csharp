@@ -40,7 +40,8 @@ internal sealed class RevokedHostKeyVerifier(ISshHostKeyVerifier inner, Immutabl
             : inner.UpdateHostKeysAsync(context, hostKeys, cancellationToken);
     }
 
-    // Every file is looked at each time: a key revoked while the program runs is refused from then on.
+    // Every file is looked at each time: a key revoked while the program runs is refused from then on, within a second at the
+    // latest (RevocationFile.Reuse).
     private List<RevocationList> Read()
     {
         var lists = new List<RevocationList>(_files.Length);

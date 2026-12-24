@@ -5,15 +5,19 @@ using RecursiveAI.OneCrypto.Wire.Ssh;
 namespace RecursiveAI.OneSsh;
 
 /// <summary>A file of revoked keys, as <c>RevokedKeys</c> (sshd_config(5)) and <c>RevokedHostKeys</c> (ssh_config(5)) take them:
-/// a key revocation list (PROTOCOL.krl) or public keys, one a line. It is read for every look and parsed only when its content
-/// has changed. A file that cannot be read or is not wholly understood is an error, never an empty list.</summary>
+/// a key revocation list (PROTOCOL.krl) or public keys, one a line. It is opened for every look, read through again when it is
+/// another file, has another length or other times, or was last read through <see cref="Reuse"/> ago, and parsed only when its
+/// content has changed. A file that cannot be read or is not wholly understood is an error, never an empty list.</summary>
 internal sealed class RevocationFile
 {
     public const int MaxBytes = 32 * 1024 * 1024;
 
+    /// <summary>How long a change can go unnoticed that leaves the file's identity, length and times as they were.</summary>
+    public static readonly TimeSpan Reuse = TimeSpan.FromSeconds(1);
+
     private readonly SharedFile<Parsed> _file;
 
-    public RevocationFile(string path)
+    public RevocationFile(string path, TimeProvider? time = null)
     {
         Path = path;
         _file = new(path, MaxBytes, content =>
@@ -27,13 +31,16 @@ internal sealed class RevocationFile
                 // Kept too, so that a bad list is not parsed again at every look.
                 return new(null, e);
             }
-        });
+        }, Reuse, time);
     }
 
     public string Path { get; }
 
     /// <summary>How often a content has been parsed.</summary>
     internal int Parses => _file.Parses;
+
+    /// <summary>How often the file has been read through.</summary>
+    internal int Comparisons => _file.Comparisons;
 
     /// <summary>The list as the file is now.</summary>
     /// <exception cref="RevocationFileException">The file cannot be read or is not wholly understood.</exception>

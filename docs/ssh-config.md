@@ -239,7 +239,8 @@ whose address is checked. This is stricter than `ssh` in that no line is recorde
   comments. A revoked key is refused before anything else is asked. A host certificate is refused for its own key, its
   authority's key, or, by a KRL, its serial number or key ID. A file that is missing, unreadable, over 32 MiB, has a line that
   is not a key or is a KRL that is not wholly understood refuses every host, as ssh does (observed against OpenSSH 10.6).
-  A signature on a KRL is not checked.
+  A signature on a KRL is not checked. A change to the file counts within a second, as described for
+  [the server's list](server.md#revoked-keys).
 - `HostKeyAlias` is the whole name looked up and written, without a port (observed).
 - `RequiredRSASize` raises the floor of 1024 bits for the server's key and the user's.
 - `StreamLocalBindMask` and `StreamLocalBindUnlink` apply to a `LocalForward` that listens on a Unix socket: its mode is 0777

@@ -39,7 +39,11 @@ serial number or key ID is revoked.
 - While the file is missing, unreadable, over 32 MiB, has a line that is not a key or is a KRL that is not wholly understood,
   every such login is refused, listed or not, as `sshd` does (observed against OpenSSH 10.6). An empty file revokes nothing.
   `unreadable` is told why.
-- The file is read for every attempt and parsed only when its content has changed, so a change counts from the next attempt.
+- A change counts within a second, and in the usual cases from the next attempt: the file is read again as soon as it has
+  another length or other times, or is another file, as one renamed over it is (told on a current Linux, by
+  `/proc/self/fdinfo`). It is opened at every attempt, so
+  one that is missing, unreadable or over the limit counts at once. Only a change that keeps the identity, length and times
+  can wait for the second to pass. It is parsed only when its content has changed.
 - Replace it by renaming a new file over it. A list rewritten in place is, while it is written, empty or cut short; a list cut
   at the end of a line or section is a valid shorter one, and what it lacks can log in.
 - Sessions already open are not ended.

@@ -84,15 +84,186 @@ public sealed class RevocationTests : IDisposable
         DateTime written = DateTime.UtcNow.AddHours(-1);
         string path = Write(Line(_other) + "\n");
         File.SetLastWriteTimeUtc(path, written);
-        var file = new RevocationFile(path);
+        var clock = new Clock();
+        var file = new RevocationFile(path, clock);
         Assert.Null(file.Load().Find(Public(_user), null));
 
-        // As a copy that keeps times does it.
+        // As a copy that keeps times does it. Only Linux tells that this is another file.
         File.WriteAllText(path + ".new", Line(_user) + "\n");
         File.SetLastWriteTimeUtc(path + ".new", written);
         File.Move(path + ".new", path, overwrite: true);
+        if (!OperatingSystem.IsLinux())
+        {
+            clock.Advance(RevocationFile.Reuse);
+        }
 
         Assert.Equal(path + ":1", file.Load().Find(Public(_user), null));
+    }
+
+    [Fact]
+    public void AReplacementWithAnotherTimeOrLengthIsSeenAtTheNextLook()
+    {
+        string path = Write(Line(_other) + "\n");
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddHours(-2));
+        var file = new RevocationFile(path, new Clock());
+        Assert.Null(file.Load().Find(Public(_user), null));
+
+        File.WriteAllText(path + ".new", Line(_user) + "\n");
+        File.SetLastWriteTimeUtc(path + ".new", DateTime.UtcNow.AddHours(-1));
+        File.Move(path + ".new", path, overwrite: true);
+        Assert.NotNull(file.Load().Find(Public(_user), null));
+
+        File.AppendAllText(path, Line(_other) + "\n");
+        Assert.NotNull(file.Load().Find(Public(_other), null));
+    }
+
+    [Fact]
+    public void ARewriteThatKeepsLengthAndTimeCountsWithinASecond()
+    {
+        DateTime written = DateTime.UtcNow.AddHours(-1);
+        string path = Write(Line(_other) + "\n");
+        File.SetLastWriteTimeUtc(path, written);
+        var clock = new Clock();
+        var file = new RevocationFile(path, clock);
+        Assert.Null(file.Load().Find(Public(_user), null));
+
+        File.WriteAllText(path, Line(_user) + "\n");
+        File.SetLastWriteTimeUtc(path, written);
+        clock.Advance(RevocationFile.Reuse - TimeSpan.FromMilliseconds(1));
+        Assert.Null(file.Load().Find(Public(_user), null));
+        Assert.Equal(1, file.Comparisons);
+
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.NotNull(file.Load().Find(Public(_user), null));
+        Assert.Equal(2, file.Comparisons);
+    }
+
+    // No time passes on the clock in these, so the list in memory is as recent as can be.
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("unreadable")]
+    [InlineData("a directory")]
+    [InlineData("malformed")]
+    [InlineData("cut short")]
+    [InlineData("too large")]
+    public void AFailureRefusesThoughAListIsInMemory(string how)
+    {
+        Assert.SkipWhen(how == "unreadable" && (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess),
+            "Needs file modes that bind this process.");
+        string path = Write(Krl(krl => krl.RevokeKey(Public(_other))));
+        var file = new RevocationFile(path, new Clock());
+        Assert.Null(file.Load().Find(Public(_user), null));
+
+        switch (how)
+        {
+            case "missing":
+                File.Delete(path);
+                break;
+            case "unreadable" when !OperatingSystem.IsWindows():
+                File.SetUnixFileMode(path, UnixFileMode.None);
+                break;
+            case "a directory":
+                File.Delete(path);
+                Directory.CreateDirectory(path);
+                break;
+            case "malformed":
+                Write("not a key\n");
+                break;
+            case "cut short":
+                Write(File.ReadAllBytes(path)[..^3]);
+                break;
+            default:
+                using (var stream = new FileStream(path, FileMode.Open))
+                {
+                    stream.SetLength(RevocationFile.MaxBytes + 1L);
+                }
+
+                break;
+        }
+
+        Assert.Throws<RevocationFileException>(file.Load);
+        Assert.Throws<RevocationFileException>(file.Load);
+    }
+
+    [Fact]
+    public void AMalformedRewriteThatKeepsLengthAndTimeRefusesAfterASecond()
+    {
+        DateTime written = DateTime.UtcNow.AddHours(-1);
+        string good = Line(_other) + "\n";
+        string path = Write(good);
+        File.SetLastWriteTimeUtc(path, written);
+        var clock = new Clock();
+        var file = new RevocationFile(path, clock);
+        file.Load();
+
+        File.WriteAllText(path, new string('x', good.Length));
+        File.SetLastWriteTimeUtc(path, written);
+        clock.Advance(RevocationFile.Reuse);
+
+        Assert.Throws<RevocationFileException>(file.Load);
+        Assert.Throws<RevocationFileException>(file.Load);
+    }
+
+    // The first look is held inside the parser while the others arrive, and the read then takes far longer than the reuse time.
+    [Fact]
+    public void ManyLooksAtOnceReadTheFileOnce()
+    {
+        const int Others = 8;
+        string path = Write("old");
+        var clock = new Clock();
+        using var parsing = new ManualResetEventSlim();
+        using var finish = new ManualResetEventSlim(initialState: true);
+        var file = new SharedFile<string>(path, 1024, content =>
+        {
+            parsing.Set();
+            finish.Wait();
+            return System.Text.Encoding.UTF8.GetString(content);
+        }, RevocationFile.Reuse, clock);
+        Assert.Equal("old", file.Load());
+
+        Write("changed");
+        parsing.Reset();
+        finish.Reset();
+        int asked = clock.Asked;
+        var seen = new string[Others + 1];
+        Thread[] looks = [.. Enumerable.Range(0, seen.Length).Select(i => new Thread(() => seen[i] = file.Load()))];
+        looks[0].Start();
+        parsing.Wait(TestContext.Current.CancellationToken);
+        foreach (Thread look in looks[1..])
+        {
+            look.Start();
+        }
+
+        // Each look asks the time as it arrives, and the first once more before it reads.
+        Assert.True(SpinWait.SpinUntil(() => clock.Asked >= asked + Others + 2, TimeSpan.FromSeconds(30)));
+        clock.Advance(TimeSpan.FromMinutes(1));
+        finish.Set();
+        foreach (Thread look in looks)
+        {
+            look.Join();
+        }
+
+        Assert.All(seen, content => Assert.Equal("changed", content));
+        Assert.Equal(2, file.Comparisons);
+        Assert.Equal(2, file.Parses);
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        private long _now = 1;
+        private int _asked;
+
+        public int Asked => Volatile.Read(ref _asked);
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp()
+        {
+            Interlocked.Increment(ref _asked);
+            return Interlocked.Read(ref _now);
+        }
+
+        public void Advance(TimeSpan by) => Interlocked.Add(ref _now, by.Ticks);
     }
 
     [Fact]
