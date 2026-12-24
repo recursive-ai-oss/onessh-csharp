@@ -86,6 +86,9 @@ public class ConnectBenchmarks
 {
     private Suite _suite = null!;
 
+    // How long ending each connection took: part of the timed call, and for OneSsh it includes waiting for the server to close.
+    private readonly List<double> _disposal = [];
+
     [ParamsSource(typeof(Cases), nameof(Cases.KeyExchanges))]
     public string Case { get; set; } = "";
 
@@ -102,6 +105,17 @@ public class ConnectBenchmarks
         }
     }
 
+    [GlobalCleanup]
+    public void ReportDisposal()
+    {
+        if (_disposal.Count > 0)
+        {
+            _disposal.Sort();
+            Console.WriteLine(FormattableString.Invariant(
+                $"disposal | {Case} | {Library} | median {_disposal[_disposal.Count / 2]:F2} ms | longest {_disposal[^1]:F2} ms | calls {_disposal.Count}"));
+        }
+    }
+
     [Benchmark]
     public async Task Connect()
     {
@@ -112,7 +126,10 @@ public class ConnectBenchmarks
             return;
         }
 
-        await using Peer peer = await Peer.ConnectAsync(Library, _suite);
+        Peer peer = await Peer.ConnectAsync(Library, _suite);
+        long start = Stopwatch.GetTimestamp();
+        await peer.DisposeAsync();
+        _disposal.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
     }
 }
 
