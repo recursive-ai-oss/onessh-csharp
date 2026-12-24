@@ -75,6 +75,25 @@ public class ClientRuntimeTests
         await Assert.ThrowsAsync<ObjectDisposedException>(() => connection.ExecuteAsync("x"));
     }
 
+    [Fact]
+    public async Task AChannelWriteWaitsWhileTheTransportIsBehind()
+    {
+        (SshConnection connection, FakeEngine engine, LoopbackStream transport) = await Connect();
+        await using SshConnection owned = connection;
+        await using SshSession session = await connection.ExecuteAsync("x").WaitAsync(Patience);
+        transport.Held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.Backlog = 512 * 1024;
+        await session.SignalAsync("INT").WaitAsync(Patience);
+
+        Task write = session.StandardInput.WriteAsync(new byte[1000]).AsTask();
+        await Task.Delay(100);
+        Assert.False(write.IsCompleted);
+
+        transport.Held.SetResult();
+        await write.WaitAsync(Patience);
+        Assert.InRange(engine.Backlog, int.MinValue, 128 * 1024);
+    }
+
     [Theory]
     [InlineData(SshHostKeyStatus.Unknown, typeof(SshHostKeyUnknownException))]
     [InlineData(SshHostKeyStatus.Mismatch, typeof(SshHostKeyMismatchException))]

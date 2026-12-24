@@ -210,7 +210,7 @@ call `SignalAsync` yourself.
 - The streams are asynchronous only; synchronous reads and writes throw `NotSupportedException`.
 - A read returns 0 only after the server sent end of file or closed the channel. When the connection is lost, or closed from this side,
   bytes already received are read first and then reads, writes, flushes and `WaitForExitAsync` throw `SshDisconnectedException`.
-- Writes wait for the server's window and the output buffer. Writing after the channel closed normally throws `IOException`.
+- Writes wait for the server's window and the output buffer, and while 256 KiB of packets wait to be written to the transport. Writing after the channel closed normally throws `IOException`.
 - Standard output and standard error share one window of `SshLimits.ChannelWindowSize` bytes; see
   `SshCommand.StandardErrorBufferLimit`. Unread output stops the remote command, so a command whose output nobody reads may never exit.
 - An operation that has not returned when its session is disposed throws `ObjectDisposedException`, even if the server's close

@@ -123,6 +123,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- Channel writes wait while 256 KiB of sealed packets are still to be written, so that sealing and sending overlap:
+  large uploads are faster and hold less memory.
 - Built on OneCrypto 1.1.0, so `chacha20-poly1305@openssh.com`, AES-CTR, UMAC, `sntrup761x25519-sha512` and finite-field
   Diffie-Hellman are offered as the algorithm sets say, and a browser can connect.
 - Less memory is allocated for each connection, each command and each block of data moved.

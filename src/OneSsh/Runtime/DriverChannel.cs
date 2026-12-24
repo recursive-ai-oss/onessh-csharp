@@ -29,7 +29,7 @@ internal sealed class SshChannelStreams
 internal sealed class DriverChannel
 {
     // The most offered to the engine in one call, so that the lock is not held for a long encryption.
-    private const int SendSlice = 256 * 1024;
+    private const int SendSlice = 64 * 1024;
 
     private readonly SshDriver _driver;
     private readonly TaskCompletionSource _opened = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -100,13 +100,16 @@ internal sealed class DriverChannel
                 {
                     wait = _completion.Task;
                 }
+                else if (data.IsEmpty)
+                {
+                    return;
+                }
+                else if (_driver.IsOutputBackedUp)
+                {
+                    wait = (_writable ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+                }
                 else
                 {
-                    if (data.IsEmpty)
-                    {
-                        return;
-                    }
-
                     _driver.TellTime();
                     int sent = 0;
                     if (!TrySend(data.Span[..Math.Min(data.Length, SendSlice)], extendedDataType, out sent))

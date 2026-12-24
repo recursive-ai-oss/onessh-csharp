@@ -32,6 +32,10 @@ internal sealed class SshDriver : IAsyncDisposable
     // so only a peer that floods requests and never reads the replies gets this far.
     private const int OutputSlack = 1024 * 1024;
 
+    // Channel writes wait while this much is sealed and not yet written, and go on once half of it is left. Without the wait a
+    // fast writer seals the peer's whole window first, holding the lock the write loop needs, and only then is anything sent.
+    private const int SendHighWater = 256 * 1024;
+
     // How long teardown waits for the last bytes, and a failed write waits for the peer's parting words.
     private static readonly TimeSpan TeardownTimeout = TimeSpan.FromSeconds(2);
 
@@ -92,6 +96,10 @@ internal sealed class SshDriver : IAsyncDisposable
 
     /// <summary>The engine, for callers that hold <see cref="Gate"/> and call <see cref="AfterEngineCall"/> when done.</summary>
     internal IProtocolEngine Engine => _engine;
+
+    /// <summary>Whether enough sealed output waits to be written that channel writes should wait for the write loop, which
+    /// wakes them. Read under <see cref="Gate"/>.</summary>
+    internal bool IsOutputBackedUp => _engine.Output.Length >= SendHighWater;
 
     private TimeSpan Now => _time.GetElapsedTime(_origin);
 
@@ -692,7 +700,11 @@ internal sealed class SshDriver : IAsyncDisposable
                     // Consumed only now, so the engine's buffer limit covers bytes still being written.
                     _engine.ConsumeOutput(count);
                     AfterEngineCall();
-                    PulseWriters();
+                    if (_engine.Output.Length <= SendHighWater / 2)
+                    {
+                        PulseWriters();
+                    }
+
                     if (_engine.Output.Length <= _outputLimit)
                     {
                         _pumpSignal.Set();

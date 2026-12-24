@@ -18,6 +18,9 @@ internal sealed class LoopbackStream : Stream
 
     public Exception? ReadError { get; set; }
 
+    /// <summary>While set and not completed, the transport takes no writes.</summary>
+    public TaskCompletionSource? Held { get; set; }
+
     public override bool CanRead => true;
 
     public override bool CanWrite => true;
@@ -57,6 +60,11 @@ internal sealed class LoopbackStream : Stream
 
     public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
     {
+        if (Held is { } held)
+        {
+            await held.Task.WaitAsync(cancellationToken);
+        }
+
         try
         {
             await _pipe.Writer.WriteAsync(buffer, cancellationToken);
@@ -193,7 +201,10 @@ internal sealed class FakeEngine : IProtocolEngine
 
     public TimeSpan? NextDeadline { get; set; }
 
-    public ReadOnlyMemory<byte> Output => _output.ToArray();
+    /// <summary>Bytes of output, on top of anything else, that wait for the transport.</summary>
+    public int Backlog { get; set; }
+
+    public ReadOnlyMemory<byte> Output => Backlog > 0 ? new byte[Backlog] : _output.ToArray();
 
     public static SshPublicKey HostKey { get; } = MakeHostKey();
 
@@ -287,7 +298,17 @@ internal sealed class FakeEngine : IProtocolEngine
         }
     }
 
-    public void ConsumeOutput(int count) => _output.RemoveRange(0, count);
+    public void ConsumeOutput(int count)
+    {
+        if (Backlog > 0)
+        {
+            Backlog -= count;
+        }
+        else
+        {
+            _output.RemoveRange(0, count);
+        }
+    }
 
     public bool TryReadEvent(out SshEvent sshEvent)
     {
