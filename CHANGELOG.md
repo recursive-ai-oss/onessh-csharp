@@ -4,35 +4,42 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-25
+
+Limits on what hostile input can cost. Update if you run a server that uses `SshPasswordList` or `SshAuthenticators.RevokedKeys`.
+
 ### Fixed
 
-- Documentation corrected: the time limit on an agent's login signature, what a proxy sees and which limits apply to it,
-  callbacks that block, and the exceptions a lost connection gives.
+- **Memory before login.** Wrong passwords could make a server that uses `SshPasswordList` take 1.7 GB: about 160 KB of them over 9
+  connections were enough, from anyone who could connect. Servers that do not use it were not exposed. The fix is in OneCrypto
+  1.2.0, which this version requires; the same attack now peaks at about 380 MB.
+- **Revocation lists.** A server using `SshAuthenticators.RevokedKeys` read the whole list again for each public key query, before
+  login: 1 MB of queries took about 6 CPU seconds with a 1 MB list and over 100 with a 32 MB one. A list is now read again when it
+  has another length or other times, or is another file (told on a current Linux), and otherwise at most once a second, so a
+  change that keeps all of these counts within a second. `RevokedHostKeys` on the client does the same. An `authorized_keys`
+  file is still read at every look, and compared instead of hashed.
+- **Key exchanges.** A peer could keep a processor busy by asking for new keys over and over: with finite-field Diffie-Hellman each
+  exchange cost about 0.2 s for some 500 bytes received. Exposed were clients connected to a hostile server they trusted (the
+  server picks the method), and servers with finite-field groups turned on, to users who had logged in. Exchanges the peer starts
+  with little traffic in between are now limited, and the connection ends when the limit is passed. With OpenSSH 10.6 a busy
+  connection goes on at a `RekeyLimit` of 8K or more over curve25519 and hybrid exchanges. At 4K it is cut while we are the
+  sender. Over `diffie-hellman-group18-sha512`, 8M or more goes on; 1M goes on while the peer sends and is cut while we send;
+  512K is cut. See [transport](docs/transport.md).
+- **Key files from others.** An encrypted PKCS #8 key file whose scrypt setting has N×r×p over 2^23 is refused: it could take 20
+  seconds and 1 GiB to open. A file that asks for too much, whether by scrypt, PBKDF2 or bcrypt rounds, now raises
+  `NotSupportedException` saying why, not a passphrase error.
 - A PuTTY (`.ppk`) or ssh.com private key file is now recognised: a `NotSupportedException` names the `puttygen` command that
   converts it, where the error used to say only that there is no private key block.
 - An encrypted PKCS #8 key opened without a passphrase reports `PasswordRequired`, as the other encrypted forms do, not
   `WrongPasswordOrCorrupt`. A file encrypted with an empty passphrase still opens without one.
-- A peer could keep a processor busy by asking for new keys over and over: with finite-field Diffie-Hellman each exchange cost
-  about 0.2 s for some 500 bytes received. Exposed were clients connected to a hostile server they trusted (the server picks
-  the method), and servers with finite-field groups turned on, to users who had logged in. Exchanges the peer starts with
-  little traffic in between are now limited, and the connection ends when the limit is passed. With OpenSSH 10.6 a busy
-  connection goes on at a `RekeyLimit` of 8K or more over curve25519 and hybrid exchanges. At 4K it is cut while we are the
-  sender. Over `diffie-hellman-group18-sha512`, 8M or more goes on; 1M goes on while the peer sends and is cut while we send;
-  512K is cut. See [transport](docs/transport.md).
 - A time limit longer than a .NET timer takes, about 49 days, is no longer an error: `ConnectTimeout`,
   `ForwardConnectTimeout`, `AuthenticationTimeout` with agent forwarding, the drain time of `SshServer.RunAsync` and, on
   Windows, `HangupGracePeriod`. A longer one counts as 24 days.
-- An encrypted PKCS #8 key file whose scrypt setting has N×r×p over 2^23 is refused: it could take 20 seconds and 1 GiB
-  to open. A file that asks for too much, whether by scrypt, PBKDF2 or bcrypt rounds, now raises `NotSupportedException`
-  saying why, not a passphrase error.
 - Documentation: the one-line calls do attempt host-based, password and keyboard-interactive logins, and no published package
-  adds SFTP. The packages no longer carry the tag `sftp`.
-- A flood of logins no longer makes a large list of revoked keys be read again and again. A server using
-  `SshAuthenticators.RevokedKeys` was exposed to any client, before login: each public key query read the whole list, so
-  1 MB of queries took about 6 CPU seconds with a 1 MB list and over 100 with a 32 MB one. A list is now read again when it has
-  another length or other times, or is another file (told on a current Linux), and otherwise at most once a second, so a change that keeps
-  all of these counts within a second. `RevokedHostKeys` on the client does the same. An `authorized_keys` file is still
-  read at every look, and compared instead of hashed.
+  adds SFTP. The packages no longer carry the tag `sftp`. Also new there: failed logins are counted per connection and no account
+  is ever locked, and an OpenSSH server with `GatewayPorts yes` listens on all its addresses even when asked for `localhost`.
+  Corrected: the time limit on an agent's login signature, what a proxy sees and which limits apply to it, callbacks that block,
+  and the exceptions a lost connection gives.
 
 ## [1.0.0] - 2026-12-24
 
