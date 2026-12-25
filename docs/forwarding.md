@@ -41,7 +41,8 @@ The number of channels of a connection is limited by `SshLimits.MaxChannels` (64
 - Each forward serves at most `SshLimits.MaxChannels` connections at once, and all channels of the connection share that limit.
   Opening a channel and connecting here are each held to `SshClientSettings.ConnectTimeout`.
 - `SshForward.Completion` completes when the forward is disposed or the connection is closed from this side, and faults when the
-  connection is lost or the listener fails. Disposing cancels the server's listener and resets the connections; the forward from
+  connection is lost or the listener fails. A lost connection gives the exception `SshConnection.Completion` has, an
+  `SshDisconnectedException` or another `SshException` such as `SshProtocolException`. Disposing cancels the server's listener and resets the connections; the forward from
   an `Ssh.Forward*Async` call also disconnects.
 
 ## Agent forwarding

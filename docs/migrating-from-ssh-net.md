@@ -369,6 +369,7 @@ Cancelling `RunAsync` or `RunLinesAsync` asks the server to end the program with
 may ignore the signal, so it does not promise that the remote process ends.
 
 `connection.Completion` finishes when the connection ends, which replaces the `ErrorOccurred` event and polling `IsConnected`.
+A lost connection faults it with an `SshException`, not always an `SshDisconnectedException`.
 
 ## Copying files with SCP
 

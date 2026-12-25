@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Documentation corrected: the time limit on an agent's login signature, what a proxy sees and which limits apply to it,
+  callbacks that block, and the exceptions a lost connection gives.
 - A PuTTY (`.ppk`) or ssh.com private key file is now recognised: a `NotSupportedException` names the `puttygen` command that
   converts it, where the error used to say only that there is no private key block.
 - An encrypted PKCS #8 key opened without a passphrase reports `PasswordRequired`, as the other encrypted forms do, not

@@ -6,8 +6,11 @@ namespace RecursiveAI.OneSsh.Client;
 
 public sealed partial class SshConnection
 {
-    /// <summary>Completes when the connection has ended. It faults with the reason when the connection was lost or the server
-    /// ended it; it succeeds after <see cref="DisposeAsync"/>.</summary>
+    /// <summary>Completes when the connection has ended. It succeeds when <see cref="DisposeAsync"/> ended it, and otherwise
+    /// faults with an <see cref="SshException"/>: <see cref="SshDisconnectedException"/> when the server ended the connection,
+    /// the transport failed or closed, or keepalives went unanswered; <see cref="SshProtocolException"/> when the server broke
+    /// the protocol or stopped reading, or a new key exchange did not finish in time, which is how a link that has gone silent
+    /// can show without keepalives. Catch <see cref="SshException"/> to catch every one.</summary>
     public Task Completion => _run;
 
     /// <summary>Runs a command, or the user's shell, on a console and returns its exit status, as <c>ssh host command</c>

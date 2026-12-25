@@ -109,7 +109,9 @@ public static class SshHostKeyVerifiers
         return new AuthorityVerifier([.. authorities]);
     }
 
-    /// <summary>Asks the application. The key has been proved; a certificate has not been checked.</summary>
+    /// <summary>Asks the application. The key has been proved; a certificate has not been checked.
+    /// Return the task at once: one that blocks first delays the login's time limit and cancellation, so do a blocking read with
+    /// <c>Task.Run</c>.</summary>
     public static ISshHostKeyVerifier Callback(Func<SshHostKeyContext, CancellationToken, ValueTask<SshHostKeyDecision>> verify)
     {
         ArgumentNullException.ThrowIfNull(verify);

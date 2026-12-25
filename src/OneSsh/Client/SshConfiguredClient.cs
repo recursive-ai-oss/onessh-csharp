@@ -10,6 +10,10 @@ namespace RecursiveAI.OneSsh.Client;
 /// <summary>What to ask the user while connecting with <see cref="SshConfiguredClient"/>. Everything handed to these callbacks
 /// that came from the server (keyboard-interactive names, instructions and prompts) is untrusted text: strip control characters
 /// before showing it on a terminal.</summary>
+/// <remarks>A callback must return its task at once: until it does, the connect call cannot end, neither at
+/// <see cref="SshLimits.AuthenticationTimeout"/> nor on cancellation. Do a blocking read, such as <c>Console.ReadLine</c>, with
+/// <c>Task.Run</c>.
+/// </remarks>
 public sealed record SshPrompts
 {
     /// <summary>Whether to trust a host key that is not on file, asked only under <c>StrictHostKeyChecking ask</c> (the default).

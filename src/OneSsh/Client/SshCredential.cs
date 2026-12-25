@@ -59,7 +59,8 @@ public abstract class SshCredential
     /// <summary>A credential for the private key file at <paramref name="path"/> whose passphrase is asked for only when the
     /// server has accepted the public key. An OpenSSH-format file holds that key in the clear; for an encrypted PEM file it is
     /// read from <c>path.pub</c>, which <c>ssh-keygen -y -f path</c> writes. Disposal and errors are as for
-    /// <see cref="PrivateKey(ReadOnlySpan{byte}, Func{CancellationToken, ValueTask{char[]}}, SshCertificate?)"/>.</summary>
+    /// <see cref="PrivateKey(ReadOnlySpan{byte}, Func{CancellationToken, ValueTask{char[]}}, SshCertificate?)"/>. The callback must return its task
+    /// at once, as for <see cref="PrivateKey(ReadOnlySpan{byte}, Func{CancellationToken, ValueTask{char[]}}, SshCertificate)"/>.</summary>
     public static SshPublicKeyCredential PrivateKeyFile(
         string path, Func<CancellationToken, ValueTask<char[]?>> passphrase, SshCertificate? certificate = null)
     {
@@ -96,7 +97,8 @@ public abstract class SshCredential
     /// <param name="keyFile">The file's content, with an Ed25519, ECDSA, RSA or (for ssh-dss) DSA key. An unencrypted one is never asked about.</param>
     /// <param name="passphrase">Supplies the passphrase in an array that is wiped after use; null gives up. It is called again
     /// after a wrong one, three times in all. When it gives up or throws, the next credential is tried. The time it takes counts
-    /// against <see cref="SshLimits.AuthenticationTimeout"/>.</param>
+    /// against <see cref="SshLimits.AuthenticationTimeout"/>. Return the task at once: one that blocks first delays the login's time limit and cancellation, so do a blocking read with
+    /// <c>Task.Run</c>.</param>
     /// <param name="certificate">A user certificate for the key, or null.</param>
     /// <exception cref="SshParseException">The data is not a private key file.</exception>
     /// <exception cref="NotSupportedException">The key's type is not supported, or the file is encrypted PEM, which does not show
@@ -162,8 +164,10 @@ public abstract class SshCredential
     /// (<c>session-bind@openssh.com</c>), so that <c>ssh-add -h</c> restrictions hold. Security keys in the agent are left out. A server ends the connection after too many
     /// refused keys (OpenSSH's default is 6 attempts).</summary>
     /// <param name="agent">The agent. Give its <see cref="SshAgentOptions.SocketPath"/>: without one it reads
-    /// <c>SSH_AUTH_SOCK</c>. Its <see cref="SshAgentOptions.OperationTimeout"/> bounds the listing and each signature; once a
-    /// signature times out, the other keys returned here are passed over at once.</param>
+    /// <c>SSH_AUTH_SOCK</c>. Its <see cref="SshAgentOptions.OperationTimeout"/> bounds the listing, not the signature of a login:
+    /// that has the agent client's default limit of 2 minutes, whatever this one says. The whole login is also held to
+    /// <see cref="SshLimits.AuthenticationTimeout"/> and ends when the connect call is cancelled, also while the agent is being
+    /// waited for. Once a signature times out, the other keys returned here are passed over at once.</param>
     /// <param name="cancellationToken">Cancels the listing.</param>
     /// <exception cref="AgentException">The agent is not there, refused, or answered badly.</exception>
     [UnsupportedOSPlatform("browser")]
@@ -200,7 +204,8 @@ public abstract class SshCredential
     /// <param name="modulePath">The module's library. It is native code and runs in this process.</param>
     /// <param name="pin">Given a token's label and whether one more wrong PIN locks it; null or empty gives up. The array is
     /// cleared after use. A PIN the token refuses is not tried again. Null never asks. A token with its own PIN pad needs a
-    /// callback too, which is then not called.</param>
+    /// callback too, which is then not called. When it is asked during a login: return the task at once: one that blocks first delays the login's time limit and cancellation, so do a blocking read with
+    /// <c>Task.Run</c>.</param>
     /// <param name="cancellationToken">Stops the reading.</param>
     /// <exception cref="Pkcs11ModuleException">The module cannot be loaded; on Windows, which the backend does not support, none
     /// can.</exception>
@@ -230,7 +235,8 @@ public abstract class SshCredential
 public sealed class SshPasswordCredential : SshCredential
 {
     /// <summary>Asks <paramref name="provide"/> for the UTF-8 password when the server allows the method. The array returned is
-    /// wiped after use.</summary>
+    /// wiped after use. Return the task at once: one that blocks first delays the login's time limit and cancellation, so do a blocking read with
+    /// <c>Task.Run</c>.</summary>
     public SshPasswordCredential(Func<CancellationToken, ValueTask<byte[]>> provide)
     {
         ArgumentNullException.ThrowIfNull(provide);
@@ -240,7 +246,9 @@ public sealed class SshPasswordCredential : SshCredential
     /// <summary>Supplies the password.</summary>
     public Func<CancellationToken, ValueTask<byte[]>> Provide { get; }
 
-    /// <summary>Supplies the old and new password when the server demands a change; null gives up.</summary>
+    /// <summary>Supplies the old and new password when the server demands a change; null gives up.
+    /// Return the task at once: one that blocks first delays the login's time limit and cancellation, so do a blocking read with
+    /// <c>Task.Run</c>.</summary>
     public Func<string, CancellationToken, ValueTask<(byte[] Old, byte[] New)?>>? ChangePassword { get; init; }
 
     /// <inheritdoc/>
@@ -298,7 +306,9 @@ public sealed class SshPublicKeyCredential : SshCredential, IDisposable
 /// <summary>Keyboard-interactive authentication.</summary>
 public sealed class SshKeyboardInteractiveCredential : SshCredential
 {
-    /// <summary>Answers prompts through <paramref name="respond"/> (name, instruction, prompts), one UTF-8 answer per prompt.</summary>
+    /// <summary>Answers prompts through <paramref name="respond"/> (name, instruction, prompts), one UTF-8 answer per prompt.
+    /// Return the task at once: one that blocks first delays the login's time limit and cancellation, so do a blocking read with
+    /// <c>Task.Run</c>.</summary>
     public SshKeyboardInteractiveCredential(Func<string, string, IReadOnlyList<SshPrompt>, CancellationToken, ValueTask<IReadOnlyList<byte[]>>> respond)
     {
         ArgumentNullException.ThrowIfNull(respond);

@@ -64,7 +64,9 @@ public sealed record SshHostKeyContext(string Host, int Port, SshPublicKey HostK
 /// <summary>Decides whether a server's host key is trusted. The server has already proved it holds the key.</summary>
 public interface ISshHostKeyVerifier
 {
-    /// <summary>The verdict. Only <see cref="SshHostKeyStatus.Trusted"/> lets the connection continue.</summary>
+    /// <summary>The verdict. Only <see cref="SshHostKeyStatus.Trusted"/> lets the connection continue. One that waits for a
+    /// person must return the task at once: one that blocks first delays the login's time limit and cancellation, so do a blocking read with
+    /// <c>Task.Run</c>.</summary>
     ValueTask<SshHostKeyDecision> VerifyAsync(SshHostKeyContext context, CancellationToken cancellationToken);
 
     /// <summary>Host key algorithms to prefer for this host, because a key of that kind is already trusted. Default: none.</summary>

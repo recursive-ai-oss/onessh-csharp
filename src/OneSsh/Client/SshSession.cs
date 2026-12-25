@@ -87,7 +87,9 @@ public abstract class SshForward : IAsyncDisposable
     /// set up on the connection it owns (<see cref="SshConnection.FailedForwardings"/>). Empty otherwise.</summary>
     public virtual IReadOnlyList<SshForwardingFailure> FailedForwardings => [];
 
-    /// <summary>Completes when the forward stops; faults when the connection is lost or the listener fails.</summary>
+    /// <summary>Completes when the forward stops; faults when the connection is lost (with what
+    /// <see cref="SshConnection.Completion"/> faults with: an <see cref="SshException"/>, not always an
+    /// <see cref="SshDisconnectedException"/>) or the listener fails.</summary>
     public abstract Task Completion { get; }
 
     /// <inheritdoc/>

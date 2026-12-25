@@ -64,6 +64,10 @@ encrypted file through the agent or `SSH_ASKPASS`, and name it in the error othe
 With explicit settings, `SshCredential.AgentKeysAsync` gives a credential for each key of an agent and `SshCredential.AgentKey`
 one for a given key.
 
+With an agent key, the `OperationTimeout` of your agent client bounds listing the keys, not the signature of a login: that has
+the default limit of 2 minutes, whatever the client says. `Limits.AuthenticationTimeout` (120 s) and the connect call's
+cancellation token also end a login that is waiting for the agent.
+
 ### PKCS #11 tokens
 
 `PKCS11Provider` (or `SshCredential.Pkcs11KeysAsync` with explicit settings) offers the keys of the tokens a PKCS #11 module
@@ -199,9 +203,20 @@ A credential or host key made from a file owns its key: dispose it. One made fro
 `SshProxy.Socks5`, `Socks4a` and `HttpConnect` give a transport for `SshClientSettings.OpenTransport`:
 `OpenTransport = SshProxy.Socks5("proxy", 1080).To(host, port)`. Host names go to the proxy unresolved. SOCKS5 logs in with a
 user name and password (RFC 1929) when the proxy asks, HTTP with Basic authentication sent with the first request; both travel
-in the clear to the proxy, which otherwise sees only SSH's encrypted bytes. Each answer is read to its exact length (an HTTP
-answer's headers up to 16 KiB). A refusal or a malformed answer is an `SshProxyException` with the proxy's code; `ConnectTimeout`
-bounds the whole. `ssh_config` has no keyword for these.
+in the clear to the proxy. Each answer is read to its exact length (an HTTP answer's headers up to 16 KiB). A refusal or a
+malformed answer is an `SshProxyException` with the proxy's code, and a proxy that cannot be reached is a `SocketException`.
+`ssh_config` has no keyword for these.
+
+**What a proxy sees.** It is told the destination's name and port, and every byte passes through it. SSH starts unencrypted: both
+sides' version texts, the algorithms they offer, the key exchange values and the server's public host key can be read. The user
+name, the login and the sessions come after that, encrypted; sizes and timing still show. A proxy can also change the bytes or
+answer in the server's place. The host key check is what tells it from the server: a verifier that accepts any key gives such a
+proxy the session, a password included.
+
+**Time limits.** `ConnectTimeout` (30 s) covers reaching the proxy and its answer, and ends in a `TimeoutException`. The SSH
+handshake and login through the proxy come after it and are held to `Limits.AuthenticationTimeout` (120 s), which ends in an
+`SshDisconnectedException`. A command given to `SshProxyCommand.Transport` counts as open once it has started, so only the second
+limit applies to it.
 
 ## What was negotiated
 
@@ -276,6 +291,19 @@ configuration's forwardings on the connection. With `AppliesSessionSettings` the
 the first four, and a permitted `LocalCommand` is an error. `SshClientSettings.OnBanner` is told a server's login banner, which is
 otherwise dropped. `SshConnection.RunOnConsoleAsync` runs a command or a shell on the console, and
 `SshConnection.Completion` tells when a connection has ended. The [onessh tool](tool.md) is built on these.
+
+**A callback that waits for a person must return its task at once.** During a login the library calls the host key verifier and
+the passphrase, PIN, password and keyboard-interactive callbacks on the task that runs the connection. Until a callback returns
+its task, the connect call cannot end, neither at `Limits.AuthenticationTimeout` nor on cancellation. Do a blocking read, such as
+`Console.ReadLine`, on another thread: `token => new ValueTask<char[]?>(Task.Run(() => ReadPassphrase()))`, where
+`ReadPassphrase` is your own method. When the login ends first, the library stops waiting for that task and cancels the
+callback's token; a read already under way goes on until it returns, so a callback that can watch the token should.
+
+**When a connection is lost.** `Completion` succeeds when `DisposeAsync` ended the connection and otherwise faults with an
+`SshException`: `SshDisconnectedException` when the server ended it, the transport failed or closed, or keepalives went
+unanswered; `SshProtocolException` when the server broke the protocol or stopped reading, or a new key exchange did not finish in
+time, which is how a link that has gone silent can show without keepalives. Sessions and their streams get an
+`SshDisconnectedException` in all of these cases. Catch `SshException` around `Completion` to catch every one.
 
 ## Copying files
 

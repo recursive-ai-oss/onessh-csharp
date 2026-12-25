@@ -9,12 +9,17 @@ using RecursiveAI.OneSsh.Runtime;
 namespace RecursiveAI.OneSsh.Client;
 
 /// <summary>A SOCKS5, SOCKS4a or HTTP CONNECT proxy to reach a server through: <see cref="To"/> gives what
-/// <see cref="SshClientSettings.OpenTransport"/> takes. Host names go to the proxy unresolved. A proxy sees only SSH's encrypted
-/// bytes, but a proxy login is sent to it in the clear. A password is taken as a string, which stays in memory as long as the
-/// runtime keeps it; this class holds and sends its own copies as bytes.</summary>
-/// <remarks>Opening throws <see cref="SshProxyException"/> when the proxy refuses or misbehaves and
-/// <see cref="SocketException"/> when it cannot be reached; <see cref="SshClientSettings.ConnectTimeout"/> bounds the whole.
-/// </remarks>
+/// <see cref="SshClientSettings.OpenTransport"/> takes. Host names go to the proxy unresolved. A password is taken as a string,
+/// which stays in memory as long as the runtime keeps it; this class holds and sends its own copies as bytes.</summary>
+/// <remarks><para>The proxy is told the destination's name and port, and every byte passes through it. A proxy login is sent to
+/// it in the clear. SSH starts unencrypted: both sides' version texts, the algorithms they offer, the key exchange values and the
+/// server's public host key can be read. The user name, the login and the sessions come after that, encrypted; sizes and timing
+/// still show. A proxy can also change the bytes or answer in the server's place: the host key check is what tells it from the
+/// server, and a verifier that accepts any key gives such a proxy the session, a password included.</para>
+/// <para>Opening throws <see cref="SshProxyException"/> when the proxy refuses or misbehaves and
+/// <see cref="SocketException"/> when it cannot be reached. <see cref="SshClientSettings.ConnectTimeout"/> bounds reaching the
+/// proxy and its answer (<see cref="TimeoutException"/>). The SSH handshake and login that follow are bounded by
+/// <see cref="SshLimits.AuthenticationTimeout"/> (<see cref="SshDisconnectedException"/>).</para></remarks>
 public sealed class SshProxy
 {
     // An HTTP answer's status line and headers.
