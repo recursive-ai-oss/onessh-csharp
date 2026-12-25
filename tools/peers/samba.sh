@@ -10,7 +10,8 @@
 # the container.
 set -eu
 
-image=quay.io/samba.org/samba-ad-server@sha256:339287fa10022ee33fa779723b1413a2dfae6736e3245af1d84d186a4abb7590
+# Release v0.10; the registry deletes untagged builds, so pin the digest of a release.
+image=quay.io/samba.org/samba-ad-server@sha256:325a5eca5b6094748572b041c8e74c76f32d0f896374796d31fe6e0592745b17
 realm=ONESSH.TEST
 password=Interop-Test-Pass-1
 
